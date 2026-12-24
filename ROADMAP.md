@@ -9,7 +9,7 @@
 - [ ] Grand Theft Auto V Vehicle Convertor for Grand Theft Auto VI
 - [ ] Audio & .awc / ADAT Converter
 - [ ] .ttpf Texture Builder & Virtual Texture Packer
-- [ ] Metadata & Handling Editor (PSO / META)
+- [ ] Metadata & Handling Editor (Type 0x7a Binary Meta & PSO)
 
 </details>
 
