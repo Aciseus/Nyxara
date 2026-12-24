@@ -1,6 +1,19 @@
 # <img src="logo.png" width="36" height="36" align="absmiddle" alt="Nyxara Logo" /> Developmental Roadmap
 
 <details>
+<summary><strong>⏱️ Core Additions</strong></summary>
+  
+- [ ] Live In-Game Map/World Editor
+- [ ] Grand Theft Auto V Texture Convertor for Grand Theft Auto VI
+- [ ] Grand Theft Auto V Model Convertor for Grand Theft Auto VI
+- [ ] Grand Theft Auto V Vehicle Convertor for Grand Theft Auto VI
+- [ ] Audio & .awc / ADAT Converter
+- [ ] .ttpf Texture Builder & Virtual Texture Packer
+- [ ] Metadata & Handling Editor (PSO / META)
+
+</details>
+
+<details>
 <summary><strong>🧹 Cleanup & Project Structure</strong></summary>
 
 - [ ] Complete the rebrand from `GTA6ModManager` to `Nyxara` throughout the codebase, window titles, build targets and `%APPDATA%` directory, including migration of existing user data.
