@@ -3,11 +3,11 @@
   <h1>Nyxara</h1>
   <p><strong>A Multi-Purpose Toolkit for Grand Theft Auto VI on PC.</strong></p>
   <p>Install mods, manage load orders, explore RPF archives, inspect game assets, and build your own modpacks.</p>
-  <p><a href="https://github.com/Aciseus/Nyxara/releases">Releases</a> · <a href="docs/guide.md">Guide</a> · <a href="https://github.com/Aciseus/Nyxara/issues">Issues</a> · <a href="https://discord.gg/f9JUJtbqaJ">Discord</a></p>
+  <p><a href="https://github.com/Aciseus/Nyxara/releases">Releases</a> · <a href="docs/GUIDE.md">Guide</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="ROADMAP.md">Roadmap</a> · <a href="https://github.com/Aciseus/Nyxara/issues">Issues</a> · <a href="https://discord.gg/f9JUJtbqaJ">Discord</a></p>
 
   [![License: Proprietary](https://img.shields.io/badge/License-Proprietary-8b5cf6)](LICENSE.md)
-  [![Status: early development](https://img.shields.io/badge/Status-Early%20Development-e69b35)](#roadmap)
-  [![GTA VI: 1.0.2.1](https://img.shields.io/badge/GTA%20VI-1.0.2.1-e5484d)](#what-it-is)
+  [![Status: early development](https://img.shields.io/badge/Status-Early%20Development-e69b35)](ROADMAP.md)
+  [![GTA VI: 1.0.2.1](https://img.shields.io/badge/GTA%20VI-1.0.2.1-e5484d)](#what-is-nyxara)
   [![Platform: Windows 10 | 11](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6)](#installation)
   [![Built by Aciseus](https://img.shields.io/badge/Built%20By-Aciseus-64748b)](https://github.com/Aciseus)
 </div>
@@ -24,7 +24,7 @@
 
 Nyxara is a desktop mod manager and asset toolkit for Grand Theft Auto VI on PC. One app covers the whole job: finding mods, installing them, ordering them, sorting out conflicts, and opening the game's own archives to look inside or build mods of your own.
 
-It runs on 64-bit Windows 10 and 11, and it's a single portable `.exe`.
+It runs on 64-bit Windows 10 and 11, and it's a single portable `.exe`, built with Rust, Tauri, React, and Tailwind CSS. The current version is **v1.0.2**; the [changelog](CHANGELOG.md) lists what is new.
 
 | Game | Support |
 | ------ | ----------------- |
@@ -40,14 +40,27 @@ It runs on 64-bit Windows 10 and 11, and it's a single portable `.exe`.
 
 That's it. There's nothing to install, no other file to download and no command to run.
 
+Nyxara shows its pages with Microsoft Edge WebView2, which Windows 11 and an updated Windows 10 already have. If it's missing, Nyxara tells you where to get it.
+
 Because the file isn't signed, Windows may show "Windows protected your PC" the first time. Choose *More info*, then *Run anyway*. Nyxara then asks for the folder that contains `game_scarlett_master.exe`. You can install mods before choosing it, but you can't play until you do.
+
+### Launchers
+
+To play, you also need a program that runs the game. Nyxara finds these by itself and shows each of them your mods:
+
+| Program | How it gets your mods |
+| --- | --- |
+| VODKA, larp | They are told about Nyxara's mods folder |
+| VIctory, darner, VISE | They get links to the files, which take no extra room |
+
+Your mods are kept in `%LOCALAPPDATA%\Nyxara`. Nyxara never writes into the game folder.
 
 ## A Look Inside
 
 <!-- Replace each image with a real screenshot; keep the captions or adjust them -->
 <table>
   <tr>
-    <td width="50%"><img src="https://placehold.co/800x450/ffffff/ffffff/png" alt="The mods list with load order and settings" /><br /><sub><b>Mods</b>: install from archives or by dragging them in, set the load order, edit settings, and undo the last deployment.</sub></td>
+    <td width="50%"><img src="https://placehold.co/800x450/ffffff/ffffff/png" alt="The mods list with load order and settings" /><br /><sub><b>Mods</b>: install from <code>.zip</code>, <code>.7z</code> and <code>.rar</code> files or by dragging them in, set the load order, edit settings, and undo the last deployment.</sub></td>
     <td width="50%"><img src="https://placehold.co/800x450/ffffff/ffffff/png" alt="Mods from two sites in one list" /><br /><sub><b>Browse</b>: GTA6-Mods.io and GTA6-Mods.fr in one list. Updates keep your edited settings.</sub></td>
   </tr>
   <tr>
@@ -55,15 +68,23 @@ Because the file isn't signed, Windows may show "Windows protected your PC" the 
     <td><img src="https://placehold.co/800x450/ffffff/ffffff/png" alt="Two mods changing the same file" /><br /><sub><b>Conflicts</b>: see which mods change the same file, and combine their edits.</sub></td>
   </tr>
   <tr>
-    <td><img src="https://placehold.co/800x450/ffffff/ffffff/png" alt="The RPF Manager showing a model in 3D" /><br /><sub><b>RPF Manager</b>: browse game archives, inspect the map, preview models in 3D, explore sounds and examine game text.</sub></td>
+    <td><img src="https://placehold.co/800x450/ffffff/ffffff/png" alt="The RPF Manager showing a model in 3D" /><br /><sub><b>RPF Manager</b>: browse game archives, fly over the map, see models with their real materials, play animations and cutscenes, listen to sounds and search all game text.</sub></td>
     <td><img src="https://placehold.co/800x450/ffffff/ffffff/png" alt="Crash help narrowing down a broken mod" /><br /><sub><b>Crash help</b>: find the mod that breaks the game by testing half of your mods at a time.</sub></td>
   </tr>
 </table>
 
-[The guide](docs/guide.md) explains each part.
+### In the RPF Manager
+
+- **Explore**: every file of the game, vehicles, weapons, characters, clothes, interiors, sounds, text and shaders.
+- **Look**: models in 3D with materials, normal maps, glass, hair and fur, and weapons put together from the parts you choose.
+- **Export**: models as glTF or OBJ, hair as Alembic, textures as PNG or DDS, sounds as WAV, and game data as XML or JSON.
+- **Change**: edit or replace files, compare them with the game's own, and install them as a mod. The game's archives are never written to.
+- **Tools**: twelve of them, such as the Map Editor, Texture Toolkit, Script Explorer, Build Comparison, Bulk Export and Mod Packaging.
+
+Nyxara speaks English, Spanish and Russian. [The guide](docs/GUIDE.md) explains each part.
 
 > [!NOTE]
-> Nyxara has been tested with real Grand Theft Auto VI game files. If you encounter any issues, please [open an issue](https://github.com/Aciseus/Nyxara/issues).
+> Nyxara has been tested with real Grand Theft Auto VI game files. Bulk Export is new and has only been tested with made-up ones so far. If you encounter any issues, please [open an issue](https://github.com/Aciseus/Nyxara/issues).
 
 ## Privacy
 
@@ -72,11 +93,11 @@ Nyxara has no accounts and sends no usage data. It only goes online to:
 - Contact the mod sites when it starts and when you use Browse.
 - Contact GitHub for mods, updates, and the list of file names for the RPF Manager.
 
-Your mods, settings and logs stay on your machine in `%APPDATA%\GTA6ModManager`.
+Everything stays on your machine: settings, profiles and logs in `%APPDATA%\Nyxara`, and your mods in `%LOCALAPPDATA%\Nyxara`.
 
 ## Contributing
 
-You can change code, report problems, suggest ideas, correct translations, add settings for a game build, and improve the guide. [CONTRIBUTING](CONTRIBUTING.md) shows how.
+You can change code, report problems, suggest ideas, correct translations, and improve the guide. [CONTRIBUTING](CONTRIBUTING.md) shows how.
 
 Questions are welcome on [Discord](https://discord.gg/f9JUJtbqaJ). Security issues go through [SECURITY.md](SECURITY.md).
 
