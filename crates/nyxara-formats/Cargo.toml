@@ -1,0 +1,34 @@
+[package]
+name = "nyxara-formats"
+description = "Decodes the files of GTA VI and builds them again: textures, models, animations, game data, sounds, films and the world"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+testing = ["nyxara-core/testing"]
+
+[dependencies]
+nyxara-core.workspace = true
+anyhow.workspace = true
+flate2.workspace = true
+memmap2.workspace = true
+rayon.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+clap.workspace = true
+ogg = "0.9"
+png = "0.18"
+bcpack-rs = { git = "https://github.com/Ahmet-Dedeler/bcpack-rs", rev = "95da8ca", default-features = false, features = ["ttpf"] }
+block_compression = { version = "0.11", default-features = false, features = ["bc15", "bc6h", "bc7"] }
+roxmltree.workspace = true
+half = "2"
+ropus = "0.12.18"
+lewton = "0.10.2"
+claxon = "0.4.3"
+puremp3 = "0.1.0"
+
+[dev-dependencies]
+nyxara-core = { workspace = true, features = ["testing"] }
