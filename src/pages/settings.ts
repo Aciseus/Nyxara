@@ -365,7 +365,13 @@ export class SettingsPage extends Page {
             opts: l.map((r) => r.v),
             yes: 'Use this version',
           },
-          (v) => A.quiet('install_release', v),
+          (v) => {
+            A.toast('Getting Nyxara ' + v, '', {
+              id: 'vs',
+              load: true,
+            });
+            A.quiet('install_release', v).then(() => A.drop('vs'));
+          },
         );
       })
       .catch((why) => {

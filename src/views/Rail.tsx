@@ -10,7 +10,7 @@ export function Rail({ v: { k } }: Shown) {
       aria-label="Nyxara"
     >
       <div className="h-11 mb-2 grid place-items-center">
-        <img className="block w-8 h-8 flex-none" src="logo.png" alt="Nyxara logo" width="32" height="32" />
+        <img className="block w-8 h-8 flex-none" src="assets/logo.png" alt="Nyxara logo" width="32" height="32" />
       </div>
       <a className={k.nav?.library?.r} aria-current={k.nav?.library?.a} href="#library" aria-label="Mods">
         <Icon name="grid" size={19} />

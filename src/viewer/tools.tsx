@@ -1,6 +1,6 @@
 import { Component } from 'react';
 import { Rows } from '../components/Rows';
-import { api } from '../lib/api';
+import { api, at } from '../lib/api';
 import { plural } from '../lib/page';
 import { shell } from '../lib/shell';
 import { clockOf } from './film';
@@ -34,6 +34,37 @@ export const SORTS = [
   ['vehicles', 'Vehicles', 'Every vehicle with its builds, colours, parts and lights, as one JSON file.'],
   ['weapons', 'Weapons', 'Every weapon with the parts that can be on it and its presets, as one JSON file.'],
   ['wardrobe', 'Wardrobe', 'Clothes, outfits and what each part hides, a JSON file for every character.'],
+  [
+    'world',
+    'World data',
+    'Roads, pavements, railways, water, lamps, zones, car parks and where people appear, as JSON, and as glTF to look at.',
+  ],
+  ['lists', 'Lists', 'Tattoos, shops and prices, number plates, liveries and more, a JSON file for each sort.'],
+  ['sounds', 'Sound data', 'Which sound plays what, who says which lines, and the stations of the radio with their songs, as JSON.'],
+  [
+    'dialogue',
+    'Dialogue',
+    'Who says which line, with its text and the sound bank that has it, as one JSON file. This takes a while, because every sound bank is read.',
+  ],
+  ['fonts', 'Fonts', 'The fonts of the game’s menus as TrueType files.'],
+  ['subtitles', 'Subtitles', 'The subtitles of the game’s films as SRT files, with what they say.'],
+  ['users', 'Texture users', 'Every texture with the models that use it, and what for, as one JSON file.'],
+  [
+    'weather',
+    'Weather and light',
+    'Every weather with its light, sky and fog at each hour, and what changes them in tunnels, rooms and more, as JSON.',
+  ],
+  [
+    'models',
+    'Model list',
+    'Every model of the map with its size, how far away it is drawn, at which hours it is there and its file, as one JSON file.',
+  ],
+  [
+    'breaking',
+    'Breakable things',
+    'What comes apart: its parts, how much each weighs and how much it takes to break it, a JSON file for each thing.',
+  ],
+  ['cloth', 'Cloth', 'Flags, awnings and clothes that move by themselves: points and springs as JSON, and their shape as glTF.'],
 ];
 export const TOOL_KINDS = [
   ['vehicles', 'Vehicles'],
@@ -879,7 +910,9 @@ export class ToolsOf extends Component<any, any> {
           {searchBar('Texture name or number')}
           <div className="tlm">
             {list(s.rows, (r) => [r.n, r.s], fileKey)}
-            <div className="tlv tlpic">{o ? <img src={o.src} alt="" /> : <div className="wmsg">{s.busy || 'Choose a texture'}</div>}</div>
+            <div className="tlv tlpic">
+              {o ? <img src={at(o.src)} alt="" /> : <div className="wmsg">{s.busy || 'Choose a texture'}</div>}
+            </div>
           </div>
         </div>
       );
@@ -988,7 +1021,7 @@ export class ToolsOf extends Component<any, any> {
                         <audio
                           controls
                           preload="none"
-                          src={'live/sound/' + x[0] + '/' + s.sel.path.split('/').map(encodeURIComponent).join('/')}
+                          src={at('live/sound/' + x[0] + '/' + s.sel.path.split('/').map(encodeURIComponent).join('/'))}
                         />
                       )}
                     </div>

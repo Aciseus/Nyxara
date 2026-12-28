@@ -10,12 +10,12 @@ export function Welcome({ v: { agree, k, no, ok, tick } }: Shown) {
           <div className="rise relative w-[min(70%,_430px)] -mt-17.5">
             <img
               className="block w-full aspect-[1] [filter:drop-shadow(0_18px_46px_rgba(255,90,50,.28))]"
-              src="logo.png"
+              src="assets/logo.png"
               alt="Nyxara logo"
             />
             <img
               className="absolute left-0 top-[97%] w-full aspect-[1] [transform:scaleY(-1)] opacity-[.3] [filter:blur(3px)] [-webkit-mask-image:linear-gradient(0deg,_#000,_transparent_42%)] [mask-image:linear-gradient(0deg,_#000,_transparent_42%)]"
-              src="logo.png"
+              src="assets/logo.png"
               alt=""
               aria-hidden="true"
             />

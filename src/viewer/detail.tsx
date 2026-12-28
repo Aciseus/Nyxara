@@ -406,6 +406,20 @@ export class Shape extends Component<any, any> {
                     .catch(() => {})
                 : P.save(isWeapon(P.name) ? s.worn : 0),
             )}
+            {btn(
+              'Save as OBJ',
+              () =>
+                A.do(
+                  'rpf_save_obj',
+                  P.path,
+                  isWeapon(P.name) ? s.worn : 0,
+                  isFitted(s.fit) ? fitList(s.fit) : [],
+                  isFitted(s.fit) && s.fit.only,
+                )
+                  .then(A.saved)
+                  .catch(() => {}),
+              { title: 'For programs that do not open glTF. Without bones and movements' },
+            )}
             {btn('Save raw', P.orig)}
           </div>
           <div className="shv">
@@ -485,7 +499,7 @@ export class Shape extends Component<any, any> {
                       })
                     }
                   >
-                    {t.file ? <img src={'live/png/' + t.hash} alt="" loading="lazy" /> : <i />}
+                    {t.file ? <img src={at('live/png/' + t.hash)} alt="" loading="lazy" /> : <i />}
                     <span>
                       <b className="mono" data-nt={1}>
                         {title(t)}

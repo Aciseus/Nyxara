@@ -8,7 +8,7 @@ export function Side({ v: { k } }: Shown) {
   return (
     <aside className="full flex-[0_0_236px] box-border px-3.5 pt-4.5 pb-3.5 bg-side flex flex-col gap-5.5">
       <div className="flex items-center gap-2.5 px-2 py-0 text-[18px] font-semibold tracking-[-0.02em]">
-        <img className="block w-8 h-8 flex-none" src="logo.png" alt="Nyxara logo" width="32" height="32" />
+        <img className="block w-8 h-8 flex-none" src="assets/logo.png" alt="Nyxara logo" width="32" height="32" />
         Nyxara
       </div>
       <div className="pf" data-mn="1">
@@ -273,11 +273,11 @@ export function Side({ v: { k } }: Shown) {
       <div className="mt-auto flex flex-col gap-0.5">
         <div className="flex gap-2 px-0 pt-2.5 pb-1">
           <a className="so dc no-underline" href="#discord">
-            <img className="w-5.25 h-4 flex-none [filter:brightness(0)_invert(1)]" src="discord.png" alt="" />
+            <img className="w-5.25 h-4 flex-none [filter:brightness(0)_invert(1)]" src="assets/discord.png" alt="" />
             Discord
           </a>
           <a className="so gh no-underline" href="#github">
-            <img className="w-4.5 h-4.5 flex-none [filter:brightness(0)_invert(1)]" src="github.png" alt="" />
+            <img className="w-4.5 h-4.5 flex-none [filter:brightness(0)_invert(1)]" src="assets/github.png" alt="" />
             GitHub
           </a>
         </div>

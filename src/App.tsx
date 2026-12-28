@@ -13,6 +13,24 @@ import { Side } from './views/Side';
 import { Symbols } from './views/Symbols';
 import { Welcome } from './views/Welcome';
 
+/* The beginning of release notes as plain text: they are written for GitHub, with pictures, links and bold words. */
+const readable = (notes: string, most = 900) => {
+  const text = notes
+    .replace(/\r/g, '')
+    .replace(/<!--[\s\S]*?-->|<\/?[a-z][^>]*>|!\[[^\]]*\]\([^)]*\)/gi, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*|`/g, '')
+    .replace(/(^|[\s(])\*(\S[^*\n]*)\*/gm, '$1$2')
+    .replace(/^[ \t]*#+[ \t]+/gm, '')
+    .replace(/[ \t]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  if (text.length <= most) return text;
+  const start = text.slice(0, most),
+    end = start.lastIndexOf('\n');
+  return start.slice(0, end > most / 3 ? end : most).trim() + '\n…';
+};
+
 /* The window: what every page shares. The program tells how everything is (state), the pages only show it and ask for changes. */
 export class App extends Component<any, any> {
   [key: string]: any;
@@ -1681,9 +1699,13 @@ export class App extends Component<any, any> {
           checked: true,
         });
         if (!r.newer)
-          return this.toast('You have the latest version', 'Nyxara ' + this.state.s.ver, {
-            id: 'up',
-          });
+          return this.toast(
+            'You have the latest version',
+            r.newest ? 'Newest release on GitHub: ' + r.newest : 'No versions are published yet',
+            {
+              id: 'up',
+            },
+          );
         this.drop('up');
         this.offer(r);
       })
@@ -1702,16 +1724,17 @@ export class App extends Component<any, any> {
       {
         t: 'Nyxara ' + (version || r.newer) + ' is ready',
         x:
-          (r.notes ? r.notes.replace(/^#+ /gm, '').slice(0, 900) + '\n\n' : '') +
+          (r.notes ? readable(r.notes) + '\n\n' : '') +
           (r.can ? 'Nyxara downloads it, checks it and opens again by itself.' : 'Get it from the GitHub page.'),
         yes: r.can ? 'Update' : 'Open GitHub',
         no: 'Not now',
       },
       () => {
-        this.toast('Getting Nyxara ' + (version || r.newer), '', {
-          id: 'up',
-          load: true,
-        });
+        if (r.can)
+          this.toast('Getting Nyxara ' + (version || r.newer), '', {
+            id: 'up',
+            load: true,
+          });
         this.do('install_release', version || '')
           .then(() => this.drop('up'))
           .catch(() => this.drop('up'));
@@ -1821,7 +1844,7 @@ export class App extends Component<any, any> {
         });
         this.quiet('open_folder', 'game');
       },
-      upd: () => (s.newer ? this.do('check_release').then((r) => this.offer(r)) : this.upd()),
+      upd: () => this.upd(),
       deploy: () => this.deploy(),
       depText: k.dep ? 'Deploying' : n ? 'Deploy ' + plural(n, 'change') : 'Deployed',
       pfa: f.c,

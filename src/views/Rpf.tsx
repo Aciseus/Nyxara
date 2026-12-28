@@ -166,7 +166,7 @@ export function Rpf({
           data-t="Explorer"
           onClick={tb?.Explorer?.go}
         >
-          <img className="tbi" src="icons/explorer.png" alt="" width="26" height="26" draggable={false} />
+          <img className="tbi" src="assets/icons/explorer.png" alt="" width="26" height="26" draggable={false} />
           Explorer
         </button>
         <span className="tbd" aria-hidden="true" />
@@ -178,7 +178,7 @@ export function Rpf({
           data-t="Vehicles"
           onClick={tb?.Vehicles?.go}
         >
-          <img className="tbi" src="icons/vehicles.png" alt="" width="26" height="26" draggable={false} />
+          <img className="tbi" src="assets/icons/vehicles.png" alt="" width="26" height="26" draggable={false} />
           Vehicles
         </button>
         <button
@@ -189,7 +189,7 @@ export function Rpf({
           data-t="Characters"
           onClick={tb?.Characters?.go}
         >
-          <img className="tbi" src="icons/characters.png" alt="" width="26" height="26" draggable={false} />
+          <img className="tbi" src="assets/icons/characters.png" alt="" width="26" height="26" draggable={false} />
           Characters
         </button>
         <button
@@ -200,7 +200,7 @@ export function Rpf({
           data-t="Clothes"
           onClick={tb?.Clothes?.go}
         >
-          <img className="tbi" src="icons/clothes.png" alt="" width="26" height="26" draggable={false} />
+          <img className="tbi" src="assets/icons/clothes.png" alt="" width="26" height="26" draggable={false} />
           Clothes
         </button>
         <button
@@ -211,7 +211,7 @@ export function Rpf({
           data-t="Weapons"
           onClick={tb?.Weapons?.go}
         >
-          <img className="tbi" src="icons/weapons.png" alt="" width="26" height="26" draggable={false} />
+          <img className="tbi" src="assets/icons/weapons.png" alt="" width="26" height="26" draggable={false} />
           Weapons
         </button>
         <span className="tbd" aria-hidden="true" />
@@ -223,7 +223,7 @@ export function Rpf({
           data-t="Animations"
           onClick={tb?.Animations?.go}
         >
-          <img className="tbi" src="icons/animations.png" alt="" width="26" height="26" draggable={false} />
+          <img className="tbi" src="assets/icons/animations.png" alt="" width="26" height="26" draggable={false} />
           Animations
         </button>
         <button
@@ -234,15 +234,15 @@ export function Rpf({
           data-t="Cutscenes"
           onClick={tb?.Cutscenes?.go}
         >
-          <img className="tbi" src="icons/cutscenes.png" alt="" width="26" height="26" draggable={false} />
+          <img className="tbi" src="assets/icons/cutscenes.png" alt="" width="26" height="26" draggable={false} />
           Cutscenes
         </button>
         <button className={tb?.Audio?.c} type="button" role="tab" aria-selected={tb?.Audio?.on} data-t="Audio" onClick={tb?.Audio?.go}>
-          <img className="tbi" src="icons/audio.png" alt="" width="26" height="26" draggable={false} />
+          <img className="tbi" src="assets/icons/audio.png" alt="" width="26" height="26" draggable={false} />
           Audio
         </button>
         <button className={tb?.Text?.c} type="button" role="tab" aria-selected={tb?.Text?.on} data-t="Text" onClick={tb?.Text?.go}>
-          <img className="tbi" src="icons/text.png" alt="" width="26" height="26" draggable={false} />
+          <img className="tbi" src="assets/icons/text.png" alt="" width="26" height="26" draggable={false} />
           Text
         </button>
         <button
@@ -253,12 +253,12 @@ export function Rpf({
           data-t="Shaders"
           onClick={tb?.Shaders?.go}
         >
-          <img className="tbi" src="icons/shaders.png" alt="" width="26" height="26" draggable={false} />
+          <img className="tbi" src="assets/icons/shaders.png" alt="" width="26" height="26" draggable={false} />
           Shaders
         </button>
         <span className="tbd" aria-hidden="true" />
         <button className={tb?.Map?.c} type="button" role="tab" aria-selected={tb?.Map?.on} data-t="Map" onClick={tb?.Map?.go}>
-          <img className="tbi" src="icons/map.png" alt="" width="26" height="26" draggable={false} />
+          <img className="tbi" src="assets/icons/map.png" alt="" width="26" height="26" draggable={false} />
           Map
         </button>
         <button
@@ -269,16 +269,16 @@ export function Rpf({
           data-t="Interiors"
           onClick={tb?.Interiors?.go}
         >
-          <img className="tbi" src="icons/interiors.png" alt="" width="26" height="26" draggable={false} />
+          <img className="tbi" src="assets/icons/interiors.png" alt="" width="26" height="26" draggable={false} />
           Interiors
         </button>
         <span className="tbd" aria-hidden="true" />
         <button className={tb?.Mining?.c} type="button" role="tab" aria-selected={tb?.Mining?.on} data-t="Mining" onClick={tb?.Mining?.go}>
-          <img className="tbi" src="icons/mining.png" alt="" width="26" height="26" draggable={false} />
+          <img className="tbi" src="assets/icons/mining.png" alt="" width="26" height="26" draggable={false} />
           Mining
         </button>
         <button className={tb?.Tools?.c} type="button" role="tab" aria-selected={tb?.Tools?.on} data-t="Tools" onClick={tb?.Tools?.go}>
-          <img className="tbi" src="icons/tools.png" alt="" width="26" height="26" draggable={false} />
+          <img className="tbi" src="assets/icons/tools.png" alt="" width="26" height="26" draggable={false} />
           Tools
         </button>
       </div>
@@ -304,19 +304,19 @@ export function Rpf({
           <main className="flex-1 grid place-items-center p-6 min-h-0">
             <div className="w-full max-w-140 text-center">
               <div className="grid place-items-center text-pk mb-4.5">
-                {sn?.iVehicles ? <img src="icons/vehicles.png" alt="" width="88" height="88" draggable={false} /> : null}
-                {sn?.iCharacters ? <img src="icons/characters.png" alt="" width="88" height="88" draggable={false} /> : null}
-                {sn?.iClothes ? <img src="icons/clothes.png" alt="" width="88" height="88" draggable={false} /> : null}
-                {sn?.iWeapons ? <img src="icons/weapons.png" alt="" width="88" height="88" draggable={false} /> : null}
-                {sn?.iAnimations ? <img src="icons/animations.png" alt="" width="88" height="88" draggable={false} /> : null}
-                {sn?.iCutscenes ? <img src="icons/cutscenes.png" alt="" width="88" height="88" draggable={false} /> : null}
-                {sn?.iAudio ? <img src="icons/audio.png" alt="" width="88" height="88" draggable={false} /> : null}
-                {sn?.iText ? <img src="icons/text.png" alt="" width="88" height="88" draggable={false} /> : null}
-                {sn?.iShaders ? <img src="icons/shaders.png" alt="" width="88" height="88" draggable={false} /> : null}
-                {sn?.iMap ? <img src="icons/map.png" alt="" width="88" height="88" draggable={false} /> : null}
-                {sn?.iInteriors ? <img src="icons/interiors.png" alt="" width="88" height="88" draggable={false} /> : null}
-                {sn?.iMining ? <img src="icons/mining.png" alt="" width="88" height="88" draggable={false} /> : null}
-                {sn?.iExplorer ? <img src="icons/explorer.png" alt="" width="88" height="88" draggable={false} /> : null}
+                {sn?.iVehicles ? <img src="assets/icons/vehicles.png" alt="" width="88" height="88" draggable={false} /> : null}
+                {sn?.iCharacters ? <img src="assets/icons/characters.png" alt="" width="88" height="88" draggable={false} /> : null}
+                {sn?.iClothes ? <img src="assets/icons/clothes.png" alt="" width="88" height="88" draggable={false} /> : null}
+                {sn?.iWeapons ? <img src="assets/icons/weapons.png" alt="" width="88" height="88" draggable={false} /> : null}
+                {sn?.iAnimations ? <img src="assets/icons/animations.png" alt="" width="88" height="88" draggable={false} /> : null}
+                {sn?.iCutscenes ? <img src="assets/icons/cutscenes.png" alt="" width="88" height="88" draggable={false} /> : null}
+                {sn?.iAudio ? <img src="assets/icons/audio.png" alt="" width="88" height="88" draggable={false} /> : null}
+                {sn?.iText ? <img src="assets/icons/text.png" alt="" width="88" height="88" draggable={false} /> : null}
+                {sn?.iShaders ? <img src="assets/icons/shaders.png" alt="" width="88" height="88" draggable={false} /> : null}
+                {sn?.iMap ? <img src="assets/icons/map.png" alt="" width="88" height="88" draggable={false} /> : null}
+                {sn?.iInteriors ? <img src="assets/icons/interiors.png" alt="" width="88" height="88" draggable={false} /> : null}
+                {sn?.iMining ? <img src="assets/icons/mining.png" alt="" width="88" height="88" draggable={false} /> : null}
+                {sn?.iExplorer ? <img src="assets/icons/explorer.png" alt="" width="88" height="88" draggable={false} /> : null}
               </div>
               <h1 className="m-0 text-[22px] font-semibold tracking-[-0.02em]">{sn?.t}</h1>
               <p className="mx-0 mt-2.5 mb-6 text-mid leading-[1.5]">{sn?.d}</p>
@@ -383,12 +383,12 @@ export function Rpf({
                     ) : null}
                     {r.fo ? (
                       <span className="grid text-fo">
-                        <img className="flex-none" src="icons/folder.png" alt="" width="20" height="20" draggable={false} />
+                        <img className="flex-none" src="assets/icons/folder.png" alt="" width="20" height="20" draggable={false} />
                       </span>
                     ) : null}
                     {r.rp ? (
                       <span className="grid text-pk">
-                        <img className="flex-none" src="icons/archive.png" alt="" width="20" height="20" draggable={false} />
+                        <img className="flex-none" src="assets/icons/archive.png" alt="" width="20" height="20" draggable={false} />
                       </span>
                     ) : null}
                     <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap" data-nt="1">
@@ -474,7 +474,7 @@ export function Rpf({
                                           <span className="grid text-fo">
                                             <img
                                               className="flex-none"
-                                              src="icons/folder.png"
+                                              src="assets/icons/folder.png"
                                               alt=""
                                               width="20"
                                               height="20"
@@ -486,7 +486,7 @@ export function Rpf({
                                           <span className="grid text-pk">
                                             <img
                                               className="flex-none"
-                                              src="icons/archive.png"
+                                              src="assets/icons/archive.png"
                                               alt=""
                                               width="20"
                                               height="20"
@@ -498,7 +498,7 @@ export function Rpf({
                                           <span className="grid text-mid">
                                             <img
                                               className="flex-none"
-                                              src="icons/data.png"
+                                              src="assets/icons/data.png"
                                               alt=""
                                               width="20"
                                               height="20"
@@ -510,7 +510,7 @@ export function Rpf({
                                           <span className="grid text-t2">
                                             <img
                                               className="flex-none"
-                                              src="icons/texture.png"
+                                              src="assets/icons/texture.png"
                                               alt=""
                                               width="20"
                                               height="20"
@@ -522,7 +522,7 @@ export function Rpf({
                                           <span className="grid text-mid">
                                             <img
                                               className="flex-none"
-                                              src="icons/file.png"
+                                              src="assets/icons/file.png"
                                               alt=""
                                               width="20"
                                               height="20"
@@ -778,12 +778,12 @@ export function Rpf({
                     ) : null}
                     {r.fo ? (
                       <span className="grid text-fo">
-                        <img className="flex-none" src="icons/folder.png" alt="" width="20" height="20" draggable={false} />
+                        <img className="flex-none" src="assets/icons/folder.png" alt="" width="20" height="20" draggable={false} />
                       </span>
                     ) : null}
                     {r.rp ? (
                       <span className="grid text-pk">
-                        <img className="flex-none" src="icons/archive.png" alt="" width="20" height="20" draggable={false} />
+                        <img className="flex-none" src="assets/icons/archive.png" alt="" width="20" height="20" draggable={false} />
                       </span>
                     ) : null}
                     <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap" data-nt="1">

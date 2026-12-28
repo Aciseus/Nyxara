@@ -201,6 +201,30 @@ export const readGlb = (buffer?: any) => {
     );
   });
   const extra = (p?: any, name?: any) => (p.attributes[name] !== undefined ? get(p.attributes[name], true).data : null);
+  /* Normals of other programs lean up the picture, those of the game down. Files that Nyxara makes for this window have the game's,
+     and so do those that it saved before it wrote `up` into them. */
+  const upright = !/^nyxara /.test(json.asset?.generator) || json.asset.extras?.normals === 'up';
+  /* A picture with its size, which a PNG file has at its start. Parts with the same picture get the same one. */
+  const pictures = new Map(),
+    of = (x?: any) => {
+      const s = x && json.textures[x.index],
+        g = s && json.images[s.source];
+      if (!g || g.bufferView === undefined) return null;
+      if (!pictures.has(g)) {
+        const b = json.bufferViews[g.bufferView],
+          all = bin.subarray(b.byteOffset || 0, (b.byteOffset || 0) + b.byteLength),
+          d = new DataView(all.buffer, all.byteOffset, all.byteLength),
+          png = all.byteLength > 24 && d.getUint32(0) === 0x89504e47;
+        pictures.set(g, {
+          file: new Blob([all], {
+            type: g.mimeType || 'image/png',
+          }),
+          w: png ? d.getUint32(16) : 1024,
+          h: png ? d.getUint32(20) : 1024,
+        });
+      }
+      return pictures.get(g);
+    };
   const parts = [],
     walk = (i?: any, up?: any, depth?: any) => {
       const n = json.nodes[i];
@@ -210,21 +234,16 @@ export const readGlb = (buffer?: any) => {
         json.meshes[n.mesh].primitives.forEach((p, k) => {
           if ((p.mode === undefined ? 4 : p.mode) !== 4 || p.attributes.POSITION === undefined) return;
           const mat = (json.materials && json.materials[p.material]) || {},
-            pbr = mat.pbrMetallicRoughness || {},
-            of = (x?: any) => {
-              const s = x && json.textures[x.index],
-                g = s && json.images[s.source];
-              if (!g || g.bufferView === undefined) return null;
-              const b = json.bufferViews[g.bufferView];
-              return new Blob([bin.slice(b.byteOffset || 0, (b.byteOffset || 0) + b.byteLength)], {
-                type: g.mimeType || 'image/png',
-              });
-            };
+            pbr = mat.pbrMetallicRoughness || {};
           parts.push({
             hue: extra(p, 'COLOR_0'),
             shine: of(pbr.metallicRoughnessTexture),
-            cut: mat.alphaMode === 'MASK' ? mat.alphaCutoff || 0.5 : 0.05,
+            bump: of(mat.normalTexture),
+            upright,
+            cut: mat.alphaMode === 'MASK' ? (mat.alphaCutoff ?? 0.5) : mat.alphaMode === 'BLEND' ? 0.004 : 0,
             sheer: mat.alphaMode === 'BLEND',
+            // lettering and the like lies on another surface, in the same place as that
+            laid: !!mat.extras?.nyxara?.laid,
             skin: n.skin !== undefined && p.attributes.JOINTS_0 !== undefined ? skins[n.skin] : null,
             j0: extra(p, 'JOINTS_0'),
             w0: extra(p, 'WEIGHTS_0'),
@@ -259,23 +278,52 @@ export const readGlb = (buffer?: any) => {
 /* Bones lie in a small picture, three texels (the rows of a matrix) for each. */
 export const V_SHADER =
   'precision highp float;attribute vec3 place;attribute vec3 normal;attribute vec2 uv;attribute vec4 j0;attribute vec4 w0;attribute vec4 j1;attribute vec4 w1;attribute vec3 tint;varying vec3 hue;uniform mat4 view;uniform mat4 here;uniform float skin;uniform highp sampler2D bones;varying vec3 n;varying vec3 p;varying vec2 t;vec4 row(float b,float r){return texture2D(bones,vec2((r+.5)/3.,(b+.5)/skin));}vec4 mix8(float r){return w0.x*row(j0.x,r)+w0.y*row(j0.y,r)+w0.z*row(j0.z,r)+w0.w*row(j0.w,r)+w1.x*row(j1.x,r)+w1.y*row(j1.y,r)+w1.z*row(j1.z,r)+w1.w*row(j1.w,r);}void main(){vec4 w=here*vec4(place,1.);n=mat3(here)*normal;if(skin>.5){vec4 a=mix8(0.),b=mix8(1.),c=mix8(2.),v=vec4(place,1.);float k=max(dot(w0,vec4(1.))+dot(w1,vec4(1.)),.001);w=vec4(dot(a,v)/k,dot(b,v)/k,dot(c,v)/k,1.);n=vec3(dot(a.xyz,normal),dot(b.xyz,normal),dot(c.xyz,normal));}p=w.xyz;t=uv;hue=tint;gl_Position=view*w;}';
+/* The side a picture may have at most, so that all of them together fit into `room` bytes of the graphics card. */
+export const sideFor = (pictures: any[], most: number, room = 2 ** 31) => {
+  const bytes = (side: number) =>
+    pictures.reduce((sum, p) => {
+      const k = Math.min(1, side / Math.max(p.w, p.h, 1));
+      return sum + ((p.w * k * p.h * k * 4) / 3) * 4;
+    }, 0);
+  while (most > 512 && bytes(most) > room) most /= 2;
+  return most;
+};
 /* What has a picture of how rough (green) and how metallic (blue) it is shows it by what it mirrors: a floor, a sky and two lamps.
-   Hair has a colour at every point of its strands instead of a picture. */
-export const F_SHADER = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+   Hair has a colour at every point of its strands instead of a picture.
+   Only `cut` above 0 says that the alpha of the picture counts: how much of the surface is there. Its colours have been multiplied by it,
+   so that what is not there gives the edges no rim; that is taken back here.
+   `bumps` says in red and green how far the surface leans along the picture's x and down its y, or up its y if `bumpy` is 2. Which
+   way these two go on the surface is seen from how the place and the place in the picture change from one point of the screen to the
+   next. At the edge of what is seen, nothing leans further away than the surface itself: it would light up there. */
+export const F_SHADER = `#extension GL_OES_standard_derivatives : enable
+#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
 precision mediump float;
 #endif
 varying vec3 n;varying vec3 p;varying vec2 t;varying vec3 hue;
-uniform sampler2D picture;uniform sampler2D shine;uniform float has;uniform float shines;uniform vec2 matter;uniform float tinted;uniform float cut;uniform float sheer;uniform vec4 paint;uniform vec3 eye;uniform float look;
+uniform sampler2D picture;uniform sampler2D shine;uniform sampler2D bumps;uniform float bumpy;uniform float has;uniform float shines;uniform vec2 matter;uniform float tinted;uniform float cut;uniform float sheer;uniform vec4 paint;uniform vec3 eye;uniform float look;
+vec3 leaning(vec3 k,vec3 e){
+#ifdef GL_OES_standard_derivatives
+  vec2 far=(texture2D(bumps,t).rg*2.-1.)*vec2(1.,bumpy>1.5?-1.:1.),right=dFdx(t),up=dFdy(t);
+  vec3 a=cross(dFdy(p),k),b=cross(k,dFdx(p)),x=a*right.x+b*up.x,y=a*right.y+b*up.y;
+  float size=max(dot(x,x),dot(y,y)),least=min(dot(k,e),.2);
+  if(size>0.){
+    k=normalize((x*far.x+y*far.y)*inversesqrt(size)+k*sqrt(max(1.-dot(far,far),.01)));
+    float seen=dot(k,e);if(seen<least)k=normalize(k+(least-seen)*e);
+  }
+#endif
+  return k;
+}
 void main(){
-  vec4 c=paint;if(has>.5)c*=texture2D(picture,t);if(c.a<cut)discard;float seen=sheer>.5?c.a:1.;
+  vec4 c=paint;if(has>.5){vec4 q=texture2D(picture,t);c*=cut>0.?vec4(q.rgb/max(q.a,.004),q.a):vec4(q.rgb,1.);}if(c.a<cut)discard;float seen=sheer>.5?c.a:1.;
   if(tinted>.5)c.rgb=pow(max(hue,vec3(0.)),vec3(1./2.2));
-  vec3 k=normalize(n);
+  vec3 k=normalize(n),e=normalize(eye-p);
+  if(bumpy>.5)k=dot(k,e)<0.?-leaning(-k,e):leaning(k,e);
   if(look>2.5){gl_FragColor=vec4(k*.5+.5,1.);return;}
   if(look>1.5){gl_FragColor=vec4(.78,.8,.86,1.);return;}
   if(look>.5){gl_FragColor=vec4(c.rgb,seen);return;}
-  vec3 e=normalize(eye-p),one=normalize(vec3(.5,.9,.6)),two=normalize(vec3(-.7,.2,-.4));if(dot(k,e)<0.)k=-k;
+  vec3 one=normalize(vec3(.5,.9,.6)),two=normalize(vec3(-.7,.2,-.4));if(dot(k,e)<0.)k=-k;
   float a=.34+.5*max(dot(k,one),0.)+.2*max(dot(k,two),0.)+.16*pow(max(dot(k,e),0.),3.);
   vec3 o=pow(c.rgb*a,vec3(2.07));
   if(tinted>.5)o+=(hue*.6+.02)*pow(max(dot(k,normalize(e+one)),0.),22.)*.45;
@@ -594,8 +642,10 @@ export class Model3D extends Component<any, any> {
     const gl = this.gl;
     (this.parts || []).forEach((p) => {
       ['place', 'normal', 'uv', 'index', 'hue', 'j0', 'w0', 'j1', 'w1'].forEach((k) => p[k] && gl.deleteBuffer(p[k]));
-      ['tex', 'shine'].forEach((k) => p[k] && gl.deleteTexture(p[k]));
     });
+    [...(this.pictures?.values() || []), ...(this.clears?.values() || [])].forEach((one) => one.tex && gl.deleteTexture(one.tex));
+    this.pictures = new Map();
+    this.clears = new Map();
     (this.parts ? this.skins : []).forEach((k) => {
       if (k.tex) gl.deleteTexture(k.tex);
       k.tex = null;
@@ -821,6 +871,9 @@ export class Model3D extends Component<any, any> {
     }));
     if (!gl) throw new Error('This computer can’t show models. Turn on hardware acceleration in Settings.');
     this.big = gl.getExtension('OES_element_index_uint');
+    gl.getExtension('OES_standard_derivatives');
+    this.fine = gl.getExtension('EXT_texture_filter_anisotropic');
+    this.finest = this.fine ? Math.min(16, gl.getParameter(this.fine.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) : 1;
     this.deep = gl.getExtension('OES_texture_float') && gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) > 0;
     const sh = (k?: any, s?: any) => {
         const x = gl.createShader(k);
@@ -851,6 +904,8 @@ export class Model3D extends Component<any, any> {
       'bones',
       'shine',
       'shines',
+      'bumps',
+      'bumpy',
       'matter',
       'tinted',
       'cut',
@@ -859,6 +914,7 @@ export class Model3D extends Component<any, any> {
       this.loc['u_' + n] = gl.getUniformLocation(p, n);
     });
     gl.enable(gl.DEPTH_TEST);
+    gl.polygonOffset(-1, -4);
   }
   start(parts?: any, same?: any) {
     this.open();
@@ -876,6 +932,59 @@ export class Model3D extends Component<any, any> {
     }
     this.draw();
   }
+  /* A picture on the graphics card, there once for all parts that show it alike. `use` gets it when it is there.
+     `kind` says what it holds: 'skin', or 'clear' if its alpha says how much of the surface is there. All others are taken exactly
+     as they are: on a solid surface, the game keeps something else in the alpha. */
+  picture(p?: any, most?: any, kind?: any, use?: any) {
+    const clear = kind === 'clear',
+      all = clear ? this.clears : this.pictures,
+      known = all.get(p);
+    if (known) {
+      // the part that asks is in the list of parts only after this
+      if (known.tex) Promise.resolve().then(() => !this.over && all.get(p) === known && (use(known), this.draw()));
+      else {
+        known.uses.push(use);
+        known.skin ||= kind === 'skin';
+      }
+      return;
+    }
+    const one: any = {
+        uses: [use],
+        skin: kind === 'skin',
+      },
+      gl = this.gl,
+      side = (v?: any) => Math.min(most, 2 ** Math.round(Math.log2(Math.max(1, v)))),
+      [w, h] = [side(p.w), side(p.h)];
+    all.set(p, one);
+    createImageBitmap(p.file, {
+      colorSpaceConversion: 'none',
+      premultiplyAlpha: clear ? 'premultiply' : 'none',
+      ...(w === p.w && h === p.h
+        ? {}
+        : {
+            resizeWidth: w,
+            resizeHeight: h,
+            resizeQuality: 'high',
+          }),
+    })
+      .then((im) => {
+        if (!this.over && all.get(p) === one) {
+          one.tex = gl.createTexture();
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, one.tex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
+          gl.generateMipmap(gl.TEXTURE_2D);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+          // a surface that is seen from the side stays sharp
+          if (this.fine) gl.texParameterf(gl.TEXTURE_2D, this.fine.TEXTURE_MAX_ANISOTROPY_EXT, this.finest);
+          if (one.skin) one.tones = [toneOf(im, false), toneOf(im, true)];
+          one.uses.forEach((f) => f(one));
+          this.draw();
+        }
+        im.close();
+      })
+      .catch(() => {});
+  }
   /* Parts of a model on the graphics card. Returns the ends of the box they are in. */
   add(parts?: any) {
     const gl = this.gl,
@@ -887,7 +996,15 @@ export class Model3D extends Component<any, any> {
         gl.bufferData(k, d, gl.STATIC_DRAW);
         return b;
       },
-      more = (d?: any) => (d ? buf(d, gl.ARRAY_BUFFER) : null);
+      more = (d?: any) => (d ? buf(d, gl.ARRAY_BUFFER) : null),
+      most = sideFor(
+        [...new Set([...this.pictures.keys(), ...this.clears.keys(), ...parts.flatMap((p) => [p.img, p.shine, p.bump])])].filter(Boolean),
+        {
+          Low: 512,
+          Medium: 1024,
+          High: Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE)),
+        }[this.props.quality] || 1024,
+      );
     if (this.deep) this.skins.push(...new Set(parts.map((p) => p.skin).filter(Boolean)));
     this.parts.push(
       ...parts.map((p) => {
@@ -931,8 +1048,11 @@ export class Model3D extends Component<any, any> {
             hue: more(p.hue),
             cut: p.cut,
             sheer: p.sheer,
+            laid: p.laid,
             matter: p.matter,
             shine: null,
+            bump: null,
+            upright: p.upright,
             paint: !p.img && !p.hue && HAIR.test(p.name) ? [0.17, 0.115, 0.08, 1] : p.paint,
             place: buf(p.place, gl.ARRAY_BUFFER),
             normal: buf(n, gl.ARRAY_BUFFER),
@@ -941,50 +1061,27 @@ export class Model3D extends Component<any, any> {
             count: p.index ? p.index.length : p.place.length / 3,
             tex: null,
           };
-        const show = (img?: any, done?: any) =>
-          createImageBitmap(img, {
-            colorSpaceConversion: 'none',
-          })
-            .then((im) => {
-              if (this.over || !(this.parts || []).includes(o)) return;
-              const c = document.createElement('canvas'),
-                most =
-                  {
-                    Low: 512,
-                    Medium: 1024,
-                    High: 2048,
-                  }[this.props.quality] || 1024,
-                po = (v?: any) => Math.min(most, 2 ** Math.round(Math.log2(Math.max(1, v))));
-              c.width = po(im.width);
-              c.height = po(im.height);
-              c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-              const x = gl.createTexture();
-              gl.bindTexture(gl.TEXTURE_2D, x);
-              gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
-              gl.generateMipmap(gl.TEXTURE_2D);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-              done(x, c);
-              this.draw();
-            })
-            .catch(() => {});
         if (p.img)
-          show(p.img, (x, c) => {
-            if (SKIN.test(o.name)) o.tone = toneOf(c, /head_/.test(o.name));
-            o.tex = x;
+          this.picture(p.img, most, p.cut > 0 ? 'clear' : SKIN.test(o.name) ? 'skin' : 'colour', (one) => {
+            if (one.tones && SKIN.test(o.name)) o.tone = one.tones[/head_/.test(o.name) ? 1 : 0];
+            o.tex = one.tex;
             this.skin(o.who);
           });
-        if (p.shine)
-          show(p.shine, (x) => {
-            o.shine = x;
-          });
+        ['shine', 'bump'].forEach(
+          (k) =>
+            p[k] &&
+            this.picture(p[k], most, 'values', (one) => {
+              o[k] = one.tex;
+            }),
+        );
         return o;
       }),
     );
-    const most = 4 * this.parts.reduce((a, p) => Math.max(a, p.points), 1);
-    if (!this.none || this.noneOf < most) {
+    const long = 4 * this.parts.reduce((a, p) => Math.max(a, p.points), 1);
+    if (!this.none || this.noneOf < long) {
       gl.deleteBuffer(this.none || null);
-      this.none = buf(new Float32Array(most), gl.ARRAY_BUFFER);
-      this.noneOf = most;
+      this.none = buf(new Float32Array(long), gl.ARRAY_BUFFER);
+      this.noneOf = long;
     }
     return [lo, hi];
   }
@@ -1077,6 +1174,7 @@ export class Model3D extends Component<any, any> {
     this.skins.forEach((k) => this.dress(k));
     gl.uniform1i(at.u_bones, 1);
     gl.uniform1i(at.u_shine, 2);
+    gl.uniform1i(at.u_bumps, 3);
     gl.activeTexture(gl.TEXTURE0);
     const spots = new Map(),
       placed = (p?: any) => {
@@ -1086,49 +1184,61 @@ export class Model3D extends Component<any, any> {
         const m = spots.get(moves);
         return m ? M4.mul(m, p.m) : p.m;
       };
-    /* What one sees through comes last, over what is behind it. */
-    [...this.parts.filter((p) => !p.sheer), ...this.parts.filter((p) => p.sheer)].forEach((p) => {
-      if (off.includes(p.name)) return;
-      if (p.sheer) {
-        gl.enable(gl.BLEND);
-        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        gl.depthMask(false);
-      }
-      gl.uniform1f(at.u_cut, p.cut);
-      gl.uniform1f(at.u_sheer, p.sheer ? 1 : 0);
-      gl.uniform1f(at.u_tinted, p.hue ? 1 : 0);
-      gl.uniform1f(at.u_shines, p.shine ? 1 : p.matter ? 2 : 0);
-      if (p.matter) gl.uniform2fv(at.u_matter, p.matter);
-      if (p.shine) {
-        gl.activeTexture(gl.TEXTURE2);
-        gl.bindTexture(gl.TEXTURE_2D, p.shine);
-        gl.activeTexture(gl.TEXTURE0);
-      }
-      gl.uniform1f(at.u_skin, p.skin ? p.skin.bones.length : 0);
-      if (p.skin) {
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, p.skin.tex);
-        gl.activeTexture(gl.TEXTURE0);
-      }
-      ['j0', 'w0', 'j1', 'w1'].forEach((k) => feed(p.skin ? p[k] : null, at[k], 4));
-      gl.uniformMatrix4fv(at.u_here, false, p.skin ? p.m : placed(p));
-      gl.uniform4fv(at.u_paint, p.paint);
-      gl.uniform1f(at.u_has, p.tex ? 1 : 0);
-      if (p.tex) gl.bindTexture(gl.TEXTURE_2D, p.tex);
-      feed(p.place, at.place, 3);
-      feed(p.normal, at.normal, 3);
-      feed(p.uv, at.uv, 2);
-      feed(p.hue, at.tint, 3);
-      if (look === 2) {
-        if (!p.lines) this.wires(p);
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.lines);
-        gl.drawElements(gl.LINES, p.lineCount, this.big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
-      } else if (p.index) {
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.index);
-        gl.drawElements(gl.TRIANGLES, p.count, this.big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
-      } else gl.drawArrays(gl.TRIANGLES, 0, p.count);
-    });
+    /* What lies on a surface comes after all solid ones, and what one sees through last, over what is behind it. */
+    const turn = (p?: any) => (p.laid ? 1 : p.sheer ? 2 : 0);
+    [0, 1, 2]
+      .flatMap((k) => this.parts.filter((p) => turn(p) === k))
+      .forEach((p) => {
+        if (off.includes(p.name)) return;
+        if (p.sheer) {
+          gl.enable(gl.BLEND);
+          gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+          gl.depthMask(false);
+        }
+        if (p.laid) gl.enable(gl.POLYGON_OFFSET_FILL);
+        else gl.disable(gl.POLYGON_OFFSET_FILL);
+        gl.uniform1f(at.u_cut, p.cut);
+        gl.uniform1f(at.u_sheer, p.sheer ? 1 : 0);
+        gl.uniform1f(at.u_tinted, p.hue ? 1 : 0);
+        gl.uniform1f(at.u_shines, p.shine ? 1 : p.matter ? 2 : 0);
+        if (p.matter) gl.uniform2fv(at.u_matter, p.matter);
+        if (p.shine) {
+          gl.activeTexture(gl.TEXTURE2);
+          gl.bindTexture(gl.TEXTURE_2D, p.shine);
+          gl.activeTexture(gl.TEXTURE0);
+        }
+        gl.uniform1f(at.u_bumpy, p.bump ? (p.upright ? 2 : 1) : 0);
+        if (p.bump) {
+          gl.activeTexture(gl.TEXTURE3);
+          gl.bindTexture(gl.TEXTURE_2D, p.bump);
+          gl.activeTexture(gl.TEXTURE0);
+        }
+        gl.uniform1f(at.u_skin, p.skin ? p.skin.bones.length : 0);
+        if (p.skin) {
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, p.skin.tex);
+          gl.activeTexture(gl.TEXTURE0);
+        }
+        ['j0', 'w0', 'j1', 'w1'].forEach((k) => feed(p.skin ? p[k] : null, at[k], 4));
+        gl.uniformMatrix4fv(at.u_here, false, p.skin ? p.m : placed(p));
+        gl.uniform4fv(at.u_paint, p.paint);
+        gl.uniform1f(at.u_has, p.tex ? 1 : 0);
+        if (p.tex) gl.bindTexture(gl.TEXTURE_2D, p.tex);
+        feed(p.place, at.place, 3);
+        feed(p.normal, at.normal, 3);
+        feed(p.uv, at.uv, 2);
+        feed(p.hue, at.tint, 3);
+        if (look === 2) {
+          if (!p.lines) this.wires(p);
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.lines);
+          gl.drawElements(gl.LINES, p.lineCount, this.big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
+        } else if (p.index) {
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.index);
+          gl.drawElements(gl.TRIANGLES, p.count, this.big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
+        } else gl.drawArrays(gl.TRIANGLES, 0, p.count);
+      });
     gl.disable(gl.BLEND);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.depthMask(true);
   }
   /* Lines along every edge, made when they are first asked for. */

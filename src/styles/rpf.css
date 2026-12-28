@@ -401,15 +401,15 @@
       color: var(--tx);
     }
     .pfa.artD {
-      background-image: url('/art/AppArtD.png');
+      background-image: url('/assets/art/AppArtD.png');
       background-position: 50% 18%;
     }
     .pfa.artE {
-      background-image: url('/art/AppArtE.png');
+      background-image: url('/assets/art/AppArtE.png');
       background-position: 60% 12%;
     }
     .pfa.artF {
-      background-image: url('/art/AppArtF.jpg');
+      background-image: url('/assets/art/AppArtF.jpg');
       background-position: 50% 14%;
     }
     /* buttons of the map, the sounds and the model */

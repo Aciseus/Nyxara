@@ -434,8 +434,20 @@ export class StageOf extends Component<any, any> {
             : body
               ? ['person', body.id, body.look]
               : ['model', s.clip[3], 0];
-    A.do('stage_save', ...what, clip)
+    A.do('stage_save', ...what, clip, k === 'Characters' ? StageOf.kept.hair || '' : '')
       .then(A.saved)
+      .catch(() => {});
+  };
+  /* An interior with the things in it, and with the sets that are chosen. */
+  keepInside = () => {
+    const A = shell.current,
+      s = this.state;
+    A.do('interior_save', s.sel.id, s.sets)
+      .then((x) => {
+        A.saved(x);
+        if (x && x.missing)
+          A.toast('Some things are missing', plural(x.missing, 'thing') + ' of this interior have a model that is not known.');
+      })
       .catch(() => {});
   };
   render() {
@@ -587,10 +599,29 @@ export class StageOf extends Component<any, any> {
           ]}
         {one && (src || s.cast) && btn('Frame', () => this.m && this.m.frame())}
         {one && (src || s.cast) && btn('Picture', this.shot)}
-        {one &&
+        {k === 'Characters' &&
+          one &&
           src &&
-          ['Characters', 'Clothes', 'Animations'].includes(k) &&
-          btn('Save as glTF', this.keep, { title: 'With its bones, and the clip that is playing' })}
+          sel(
+            'Hair in the saved file',
+            kept.hair || '',
+            [
+              ['', 'Hair as ribbons'],
+              ['cards', 'Hair as cards'],
+              ['lines', 'Only the hair, as lines'],
+              ['alembic', 'Only the hair, as Alembic'],
+            ],
+            (hair) => {
+              StageOf.kept.hair = hair;
+              this.forceUpdate();
+            },
+          )}
+        {k === 'Characters' && one && src && (kept.hair === 'lines' || kept.hair === 'alembic')
+          ? btn('Save the hair', this.keep, { title: 'Every single hair as a curve, for Blender and Unreal' })
+          : one &&
+            src &&
+            ['Characters', 'Clothes', 'Animations'].includes(k) &&
+            btn('Save as glTF', this.keep, { title: 'With its bones, and the clip that is playing' })}
       </div>
     );
     const middle =
@@ -857,6 +888,10 @@ export class StageOf extends Component<any, any> {
                   {line('Place', one.at.map((v) => Math.round(v)).join(', '))}
                   {line('Map file', one.map)}
                   {line('Things', one.things)}
+                  {one.things > 0 &&
+                    btn('Save as glTF', this.keepInside, {
+                      title: 'The interior with all that stands in it, and what is ticked under “Can be put in”',
+                    })}
                 </section>,
                 <section key="r">
                   <h3>

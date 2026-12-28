@@ -1166,6 +1166,18 @@ export function Settings({
                 </div>
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-3 px-0 py-3.75 border-b border-b-s4">
                   <div className="flex-[1_1_220px]">
+                    <div className="font-medium">Releases on GitHub</div>
+                    <div className="text-mid mt-0.75 leading-[1.45]">Every version with its notes and files</div>
+                  </div>
+                  <a
+                    className="hb h-10 px-4.5 py-0 border-0 rounded-[10px] bg-s4 text-tx text-[14px] font-medium inline-flex items-center justify-center gap-2 no-underline whitespace-nowrap flex-none box-border"
+                    href="#github"
+                  >
+                    Open GitHub
+                  </a>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-3 px-0 py-3.75 border-b border-b-s4">
+                  <div className="flex-[1_1_220px]">
                     <div className="font-medium">Other versions</div>
                     <div className="text-mid mt-0.75 leading-[1.45]">Go back to an earlier version of Nyxara</div>
                   </div>
@@ -1182,7 +1194,7 @@ export function Settings({
             {is?.About ? (
               <div data-fade="About">
                 <div className="flex items-center gap-4.5 pb-3">
-                  <img className="block w-19 h-19 flex-none" src="logo.png" alt="Nyxara logo" width="76" height="76" />
+                  <img className="block w-19 h-19 flex-none" src="assets/logo.png" alt="Nyxara logo" width="76" height="76" />
                   <div>
                     <h2 className="m-0 font-semibold tracking-[-0.02em] text-[26px]">Nyxara</h2>
                     <div className="mt-1.25 text-mid">{str`${k.ver}, ${k.build}`}</div>
@@ -1226,11 +1238,11 @@ export function Settings({
                   </div>
                   <div className="flex gap-2 w-59">
                     <a className="so dc no-underline" href="#discord">
-                      <img className="w-5.25 h-4 flex-none [filter:brightness(0)_invert(1)]" src="discord.png" alt="" />
+                      <img className="w-5.25 h-4 flex-none [filter:brightness(0)_invert(1)]" src="assets/discord.png" alt="" />
                       Discord
                     </a>
                     <a className="so gh no-underline" href="#github">
-                      <img className="w-4.5 h-4.5 flex-none [filter:brightness(0)_invert(1)]" src="github.png" alt="" />
+                      <img className="w-4.5 h-4.5 flex-none [filter:brightness(0)_invert(1)]" src="assets/github.png" alt="" />
                       GitHub
                     </a>
                   </div>
