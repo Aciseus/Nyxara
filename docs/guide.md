@@ -22,8 +22,11 @@
 
 `game_scarlett_master.exe` is a program for the Xbox, so Windows cannot start it by itself. Nyxara starts the program that
 runs it: Foxhound, VIctory, darner, larp, VODKA, or another one with your own arguments (`{game}` stands for the game file).
-*Launch without any mods* renames the mods folder to `mods (off)` while you play and changes it back afterwards. If Nyxara was
+*Launch without any mods* renames the mods folder to `mods (off)` and takes the links out while you play, and changes both back afterwards. If Nyxara was
 closed in the meantime, it does that at its next start.
+
+You can install mods while the game runs; it uses them the next time it starts. If Nyxara itself started the game, they wait:
+close the game and press *Deploy*. Do the same when a card says *Waits for the game*, which means that one of the files is locked.
 
 Mods can be installed, sorted and switched on before you choose a game folder. Deploying and
 launching need the folder that contains `game_scarlett_master.exe`. No other name is accepted.
@@ -33,22 +36,32 @@ launching need the folder that contains `game_scarlett_master.exe`. No other nam
 A mod is switched on and placed as soon as it is installed. You can turn that off in Settings. Nyxara asks first
 when the safety check finds something, and waits when a required mod or the game folder is missing.
 
-| Kind of mod | VODKA | larp |
-| --- | --- | --- |
-| Plugin (`.asi`), also for ViceHook | `mods` | `mods`, beside larp's `bin` folder |
-| Lua mod for ViceHook | `mods\scripts\<mod>` | `mods\scripts\<mod>` |
-| Plugin for VISE or ScriptHook-VI | `plugins` | `bin\plugins` |
-| Luau script (`.luau`) | `scripts` | `bin\scripts` |
-| Single models and textures, with VISE | `mods\stream` | `bin\mods\stream` |
-| Data files, with VISE | `mods\common`, `mods\platform` | `bin\mods\common`, `bin\mods\platform` |
-| Changed archives (`.rpf`) | `mods\rpf` | `mods\rpf` |
+| Kind of mod | Folder in `%LOCALAPPDATA%\Nyxara` |
+| --- | --- |
+| Plugin (`.asi`), also for ViceHook | `mods` |
+| Lua mod for ViceHook | `mods\scripts\<mod>` |
+| Changed archives (`.rpf`) | `mods\rpf` |
+| Plugin for VISE or ScriptHook-VI | `plugins` |
+| Luau script (`.luau`) | `scripts` |
+| Single models and textures, with VISE | `mods\stream` |
+| Data files, with VISE | `mods\common`, `mods\platform`, `mods\update` |
 
-The programs that run the game load mods from their own `mods` folder, not from the game folder. Nyxara looks for
-the folder of VIctory, darner, larp and VODKA; you can also choose it in Settings. Without one,
-mods go into the game folder. Mods made of a `dxgi.dll` or a similar file only work beside the program that runs the
-game, so they go there; choose that program under *Runner folder*. After installing, Nyxara reads every file back and
-checks that what loads it is there. *Ready in game* means both are right; it does not mean that the mod has no bugs. The table above shows where each kind goes. A file that has the name of one of the game's own files, such as an upscaler `.dll`, takes its
-place in the game folder; the original is kept and comes back when you remove the mod.
+Mods are neither in your launcher's folder nor in the game folder. Nyxara lets each program that runs the game find them:
+
+- **VODKA** has a setting for one more mods folder. Nyxara writes it to `launcher-config.json`, once, while VODKA's launcher is closed.
+- **larp** is told the folder when Nyxara starts it.
+- **VIctory, darner and VISE** read only the folders beside themselves. Nyxara puts links to your mods there: the same file under a
+  second name, which takes no room. On a drive without links it puts copies there. They go when the mod goes, and a file of yours
+  that had the same name comes back. VODKA gets links too as long as its launcher is open.
+
+Your mods from an earlier version move by themselves the first time, with their changed settings. Files in your launcher's `mods` folder that Nyxara
+does not know stay there and go on working. You can choose another mods folder in Settings.
+
+Mods made of a `dxgi.dll` or a similar file only work beside the program that runs the game, so they go there; choose that program under *Runner folder*. Without a
+launcher, mods wait and their card says *Needs your launcher*. After installing, Nyxara reads every file back and
+checks that what loads it is there. *Ready in game* means both are right; it does not mean that the mod has no bugs. The table above
+shows where each kind goes. A file that has the name of one of the game's own files (other than an archive, which goes to
+`mods\rpf`) would change the game folder, so it is left out, and the mod's card names it; the rest of the mod is placed.
 
 Nyxara also watches both folders. Plugins, scripts and archives that you add by hand are checked (64-bit plugin,
 not cut short, made for GTA VI, right folder) and listed on the Mods page, where you can take them over, take them
@@ -57,14 +70,14 @@ hand-added `.dll` or `.rpf` in the game folder cannot be told from the game's ow
 
 ## RPF Manager
 
-RPF Manager is built into Nyxara. Its engine is based on vicerpf by Ethan Aldrich (MIT licence, see
-`THIRD_PARTY_NOTICES.txt`). It reads the keys from your own game file each time and stores none. Changed archives are
-new files in the mods folder; the game's archives are never written to. They only work with a loader, `vicerpf_mods.dll`,
-which Nyxara puts in place first. The file keeps that name because other tools look for it. Models can be looked at
+RPF Manager is built into Nyxara. It reads the keys from your own game file each time and stores none. Changed archives are
+new files in the mods folder; the game's archives are never written to. They only work with a loader, `nyxara_mods.dll`,
+which Nyxara puts in place first. Models can be looked at
 in 3D and exported for a 3D program.
 
 Nyxara starts reading when you open RPF Manager: every file and every text of your game once. The list is kept in Nyxara's data
-folder (`game_index.db`) and only read again where the game changed. *Stop* ends it; what was read so far is kept. The map is put
+folder (`game_index.db`) and only read again where the game changed. *Stop* ends it; what was read so far is kept. The lists can be used
+while it reads. The map is put
 together from that list afterwards.
 
 - **Map**: click a part for its name, model and place. *Find model* opens it in the file list, *Save texture* and *Save raw* write it
@@ -73,7 +86,52 @@ together from that list afterwards.
 - **Open** on a drawable: the model large, with textures, materials and bytes. The camera saves a picture, the film button records
   an `.mp4` (VP9 video; if your player does not show it, VLC does).
 
-Animations, cutscene clips and shaders can be listed and read as bytes. Nyxara cannot play them or turn them back into code yet.
+Everything shown in 3D comes from your own game files, in its most detailed version. A file that is the version seen from far away
+opens with the full model; saving, editing and replacing still use the file you chose. Files of your mods are not in these lists.
+
+Characters are shown dressed, with their hair, beards and accessories, and animals with their fur. **Animations** plays a clip on what
+it was made for: a person, the animal, or the object itself. **Cutscenes** plays a scene with everybody and everything in it, one
+section after the other, through the scene's own cameras. Drag to look around yourself; *Scene camera* goes back. Whoever or whatever
+the game's files name no model for is left out and listed under *Not shown*. Expressions of faces and the place around a scene are not
+shown yet.
+
+Shaders can be listed and read as bytes; Nyxara cannot turn them back into code yet.
+
+**Your mod** lists what you edited or replaced. *Compare* shows a file beside the one of your game: models side by side, turning
+together; pictures side by side or on top of each other; texts with every changed line; sounds one after the other.
+
+**Put together**, beside a weapon in the 3D view, chooses the part in each slot. *Read the presets* also lists the game's own sets of
+parts. *Save this weapon* writes it to a `.glb` with the parts you see.
+
+Every list is in alphabetical order, with numbers counted as numbers (`aim_2` before `aim_10`). A file that a mod in the game folder
+carries a second copy of is listed once, from the game's own archive. A weapon is shown put together from its parts, as the game
+first shows it. *As new*, *Used* and *Worn* above it choose how worn and dirty it is, and *Export* saves it that way.
+
+**Tools** holds twelve tools:
+
+- **Game Catalog Exporter**: vehicles, weapons, characters, clothes, vehicle parts, paints and shop files as CSV files or one JSON file.
+- **Build Comparison**: *Keep this build* stores the game's files, its English text and the natives its scripts call (`builds` in
+  Nyxara's data folder, about 300 MB). After a game update, compare a kept build with the game as it is now: files, scripts, natives
+  and text added, removed and changed.
+- **Native Reference Finder**: every native the scripts call, and every script that calls one. Names come from a mod loader's
+  `natives.<build>.json` when there is one (VISE has it); otherwise natives are shown by their address.
+- **Script Explorer**: a script as its listing and as pseudocode that can be read (not compiled again), and the natives it calls.
+- **3D Asset Viewer**: any model by name: vehicles, weapons, characters, props.
+- **Texture Toolkit**: find a texture by name or number, see it with its size and form, its red, green, blue and alpha alone and
+  its smaller levels, save it as PNG or DDS, or replace it with a
+  picture of your own (brought to the texture's size; it goes into *Your mod*).
+- **Audio Toolkit**: sound banks: listen, and save one sound, the chosen ones or all as WAV.
+- **Resource Inspector**: a file's kind, sizes, resource header and first bytes; PSO, RBF0 and PSIN data as XML.
+- **Map Editor**: the things a map file (`.zmap`) places, with their place, heading and scale. Move, turn or resize one, give it
+  another model, add a copy or hide it; the changes go into *Your mod*. A thing cannot be taken out of a map file, so a hidden one
+  is moved far under the map, and a thing that carries data of its own (lights, doors) cannot be copied yet. *Save as glTF* writes the
+  things with their models in their places.
+- **Mod Packaging**: choose a folder of loose files laid out like the game. Nyxara checks it, lists the archives and nested archives
+  that will be built again (only those that files go into), then installs it or saves it as a `.zip`.
+- **Bulk Export**: everything of one sort at once, with a list of it: films, game data as JSON, tables as XML, the list of textures,
+  height maps, walking maps, and how all vehicles, weapons and clothes are made. The films take many gigabytes.
+- **Name Finder**: looks through your game for the names behind the numbers in its files. Nyxara does this by itself once after it has read
+  your game; a list from somebody else can be added.
 
 ## Mod sites
 
@@ -96,7 +154,7 @@ A mod can include a `mod.json`; `mod.schema.json` lists every field. For example
 
 ## Keeping everything in one folder
 
-Put an empty file named `portable.flag` beside `Nyxara.exe`. Nyxara then keeps its profiles,
+Put an empty file named `portable.flag` beside `Nyxara.exe`, or start it with `--portable`. Nyxara then keeps its profiles,
 settings, lists and logs in `NyxaraData` beside the program.
 
 ## Updating
