@@ -1,9 +1,9 @@
 //! Programs that run the game, and the folder that each of them loads mods from. The folders are the ones that ViceHook and Kerosene
 //! document for these programs.
 
-use crate::{disk, util, windows};
-use crate::util::{env_path, norm};
-use anyhow::Result;
+use nyxara_core::error::Result;
+use nyxara_manager::util::{env_path, norm};
+use nyxara_manager::{disk, util, windows};
 use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -90,7 +90,7 @@ pub fn loads_mods(program: &Path) -> Result<bool> {
     }
     let data = disk::read(program)?;
     let wide: Vec<u8> = VARIABLE.bytes().flat_map(|letter| [letter, 0]).collect();
-    let knows = crate::places::contains(&data, VARIABLE.as_bytes()) || crate::places::contains(&data, &wide);
+    let knows = nyxara_manager::places::contains(&data, VARIABLE.as_bytes()) || nyxara_manager::places::contains(&data, &wide);
     KNOWN.lock().insert(key, knows);
     Ok(knows)
 }

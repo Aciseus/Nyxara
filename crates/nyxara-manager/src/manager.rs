@@ -2,33 +2,33 @@
 //! in place, `mirror` reads the mods folder, `handover` tells the launcher, `ready` checks, `session` runs the game, `archives` is the
 //! RPF Manager.
 
-use crate::adapters::{Adapter, AdapterStore};
-use crate::archives::Archives;
-use crate::catalog::Entry as Page;
-use crate::config::{self, own_folder, Build, Paths, Settings, GAME_EXE};
-use crate::deployer::{outside, Action, InUse, Item, PROGRAM, VISE};
-use crate::disk::{self, About};
-use crate::gamefiles::GameFiles;
-use crate::ingestion::{self, picture_ending, Request};
-use crate::library::{self, find_frameworks, Seen, Shown, Update, CATEGORIES};
-use crate::log::{Kind, Log};
-use crate::merger::{can_merge, merge_files, Merged};
-use crate::picks;
-use crate::places::VISE_CORE;
-use crate::profiles::{Entry as Listed, Pick, Profile, ProfileStore};
-use crate::records::Mod;
-use crate::resolver::{self, Resolution};
-use crate::saves::{self, SaveStore};
-use crate::stage::Stage;
-use crate::world::World;
-use crate::session::{End, Session, LAUNCH_FLAGS};
-use crate::state::State;
-use crate::trust::{assess_file, runs, HashRegistry, Verdict};
-use crate::util::{self, cut, is_within, read_json, same_path, sha256, sha256_file, slug, write_json};
-use crate::vault::Vault;
-use crate::{diagnosis, downloads, finder, runners};
-use anyhow::{anyhow, bail, Result};
 use indexmap::IndexMap;
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::adapters::{Adapter, AdapterStore};
+use nyxara_manager::archives::Archives;
+use nyxara_manager::catalog::Entry as Page;
+use nyxara_manager::config::{self, own_folder, Build, Paths, Settings, GAME_EXE};
+use nyxara_manager::deployer::{outside, Action, InUse, Item, PROGRAM, VISE};
+use nyxara_manager::disk::{self, About};
+use nyxara_manager::gamefiles::GameFiles;
+use nyxara_manager::ingestion::{self, picture_ending, Request};
+use nyxara_manager::library::{self, find_frameworks, Seen, Shown, Update, CATEGORIES};
+use nyxara_manager::log::{Kind, Log};
+use nyxara_manager::merger::{can_merge, merge_files, Merged};
+use nyxara_manager::picks;
+use nyxara_manager::places::VISE_CORE;
+use nyxara_manager::profiles::{Entry as Listed, Pick, Profile, ProfileStore};
+use nyxara_manager::records::Mod;
+use nyxara_manager::resolver::{self, Resolution};
+use nyxara_manager::saves::{self, SaveStore};
+use nyxara_manager::session::{End, Session, LAUNCH_FLAGS};
+use nyxara_manager::stage::Stage;
+use nyxara_manager::state::State;
+use nyxara_manager::trust::{assess_file, runs, HashRegistry, Verdict};
+use nyxara_manager::util::{self, cut, is_within, read_json, same_path, sha256, sha256_file, slug, write_json};
+use nyxara_manager::vault::Vault;
+use nyxara_manager::world::World;
+use nyxara_manager::{diagnosis, downloads, finder, runners};
 use parking_lot::{Mutex, ReentrantMutex, ReentrantMutexGuard, RwLock};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -215,7 +215,7 @@ impl Manager {
     /// Remember the launcher that runs this game, so that the game can be started from here. A choice of the user stays.
     pub fn find_runner(&self) -> Result<bool> {
         let mine = self.settings();
-        if crate::handover::program(&mine).is_some() || runners::program_in(Path::new(&mine.runner_dir)).is_some() {
+        if nyxara_manager::handover::program(&mine).is_some() || runners::program_in(Path::new(&mine.runner_dir)).is_some() {
             return Ok(true);
         }
         let found = runners::installed(mine.game().as_deref());
@@ -624,7 +624,7 @@ impl Manager {
         let mut one = self.get_mod(id)?;
         let Some(file) = one.files.get_mut(rel).filter(|file| file.kind == "config") else { bail!("{rel} is not a config file of {id}") };
         let path = self.paths.files(id).join(rel);
-        if crate::windows::names_of(&path) > 1 {         // a hard link shares its data with the file that is in use
+        if nyxara_manager::windows::names_of(&path) > 1 {         // a hard link shares its data with the file that is in use
             let copy = path.with_file_name(format!("{}.edit", disk::name(&path)));
             disk::copy(&path, &copy)?;
             util::replace_with(&copy, &path)?;

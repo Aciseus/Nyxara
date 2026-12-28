@@ -4,7 +4,7 @@
 //! piece of the game and is answered with its size and fingerprint. After `{"pick": "path"}` every dialog answers with that path, and
 //! `{"wait": "done"}` is answered with the next news of that name; `"on": false` in it waits for one that says so.
 
-use anyhow::Result;
+use nyxara_core::error::Result;
 use nyxara_manager::app::{App, Host, Kinds};
 use nyxara_manager::manager::Manager;
 use nyxara_manager::util;
@@ -34,7 +34,7 @@ impl Host for Nobody {
         Some(picked()?.join(name))
     }
     fn fetch(&self, _: &str, _: &Path, _: &dyn Fn(u64, u64, f64), _: &dyn Fn() -> bool) -> Result<PathBuf> {
-        anyhow::bail!("There is no browser here.")
+        nyxara_core::error::bail!("There is no browser here.")
     }
     fn copy(&self, _: &str) -> Result<()> {
         Ok(())
@@ -71,7 +71,7 @@ fn main() -> Result<()> {
                 match news.recv_timeout(Duration::from_secs(30)) {
                     Ok((name, data)) if asked["wait"] == name && asked["state"].as_str().is_none_or(|state| data["state"] == state) && asked["on"].as_bool().is_none_or(|on| data["on"] == on) => break Ok(data),
                     Ok(_) => {}
-                    Err(_) => break Err(anyhow::anyhow!("That did not happen.")),
+                    Err(_) => break Err(nyxara_core::error::anyhow!("That did not happen.")),
                 }
             },
             asked => app.call(asked[0].as_str().unwrap_or(""), asked[1].as_object().unwrap_or(&Map::new())),

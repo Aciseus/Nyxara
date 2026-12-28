@@ -9,11 +9,11 @@ mod keeping;
 mod public;
 mod watching;
 
-use crate::disk;
-use crate::ingestion::Request;
-use crate::manager::Manager;
-use crate::records::Mod;
-use anyhow::Result;
+use nyxara_core::error::Result;
+use nyxara_manager::disk;
+use nyxara_manager::ingestion::Request;
+use nyxara_manager::manager::Manager;
+use nyxara_manager::records::Mod;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -131,7 +131,7 @@ impl Computer {
         id
     }
 
-    pub fn deploy(&self) -> Vec<crate::deployer::Item> {
+    pub fn deploy(&self) -> Vec<nyxara_manager::deployer::Item> {
         self.mm.deploy(false).unwrap()
     }
 
@@ -145,7 +145,7 @@ impl Computer {
     }
 
     /// What the page says about a mod in a few words, and what its button does.
-    pub fn ready(&self, id: &str) -> crate::ready::Ready {
+    pub fn ready(&self, id: &str) -> nyxara_manager::ready::Ready {
         self.mm.check_ready(true).unwrap()[id].clone()
     }
 }

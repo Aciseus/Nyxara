@@ -1,6 +1,6 @@
 //! Reading from the internet. Every request names the addresses it may end up at, also after a redirect.
 
-use anyhow::{anyhow, bail, Result};
+use nyxara_core::error::{anyhow, bail, Result};
 use std::fmt;
 use std::io::Read;
 use std::sync::LazyLock;
@@ -24,7 +24,7 @@ impl fmt::Display for Refused {
 impl std::error::Error for Refused {}
 
 /// The number a site answered with, if it is that what went wrong.
-pub fn refused(error: &anyhow::Error) -> Option<u16> {
+pub fn refused(error: &nyxara_core::error::Error) -> Option<u16> {
     error.downcast_ref::<Refused>().map(|refused| refused.code)
 }
 

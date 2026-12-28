@@ -1,15 +1,15 @@
 //! The game: starting it, checking its files, copies of its program, logs, and new versions of Nyxara itself.
 
-use super::{keep, shown::sentence, App};
-use crate::config::{resource_dir, VERSION};
-use crate::manifest::cmp_version;
-use crate::resolver::Level;
-use crate::session::{End, NoRunner, QUICK};
-use crate::{updates, util, windows};
-use anyhow::{anyhow, bail, Result};
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::app::{keep, shown::sentence, App};
+use nyxara_manager::config::{resource_dir, VERSION};
+use nyxara_manager::manifest::cmp_version;
+use nyxara_manager::resolver::Level;
+use nyxara_manager::session::{End, NoRunner, QUICK};
+use nyxara_manager::{net, updates, util, windows};
 use serde_json::{json, Value};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 const RUNTIME: &str = "https://aka.ms/vs/17/release/vc_redist.x64.exe";
 const DISCORD: &str = "https://discord.gg/f9JUJtbqaJ";
@@ -19,7 +19,7 @@ impl App {
     /// The first thing the page asks for.
     pub fn start(self: &Arc<Self>) -> Result<Value> {
         self.awake.set();
-        let filters: serde_json::Map<String, Value> = crate::filters::FILTERS.iter().map(|(name, choices)| (name.to_string(), json!(choices.iter().map(|(choice, _)| choice).collect::<Vec<_>>()))).collect();
+        let filters: serde_json::Map<String, Value> = nyxara_manager::filters::FILTERS.iter().map(|(name, choices)| (name.to_string(), json!(choices.iter().map(|(choice, _)| choice).collect::<Vec<_>>()))).collect();
         Ok(json!({"state": self.state()?, "shop": self.shop_rows(), "log": {"activity": *self.activity.lock(), "loader": *self.loader.lock()}, "filters": filters,
                   "links": {"discord": DISCORD, "github": updates::PAGE}, "windows": cfg!(windows)}))
     }
@@ -181,7 +181,7 @@ impl App {
         let mut about = json!({"code": end.code, "bisect": hunting});
         if !hunting && end.code != 0 && !end.stopped {
             let (seconds, quick) = (end.seconds.round().max(1.0) as usize, end.seconds < QUICK);
-            let mut text = if quick { format!("The game closed after {} (code {}).", super::several(seconds, "second"), end.code) } else { format!("The game stopped with code {}.", end.code) };
+            let mut text = if quick { format!("The game closed after {} (code {}).", nyxara_manager::app::several(seconds, "second"), end.code) } else { format!("The game stopped with code {}.", end.code) };
             let suspect = if end.clean { String::new() } else { self.manager.last_loaded(&end.tail).unwrap_or_default() };
             if !suspect.is_empty() {
                 text += &format!("\n\nThe last mod in its log is {suspect}. That is a hint, not proof.");
@@ -212,7 +212,7 @@ impl App {
     pub fn report(self: &Arc<Self>) -> Result<String> {
         let path = self.manager.diagnostics("manual", &[])?;
         self.host.open(&path.parent().unwrap_or(&path).to_string_lossy())?;
-        Ok(crate::disk::name(path))
+        Ok(nyxara_manager::disk::name(path))
     }
 
     pub fn clear_log(self: &Arc<Self>, which: String) -> Result<()> {
@@ -272,10 +272,10 @@ impl App {
                         return self.place(id);
                     }
                 }
-                self.get_release("ViceHook", crate::ready::HOOK_REPO, pattern!(r"(?i)^vicehook-[\d.]+.*windows.*\.zip$"))
+                self.get_release("ViceHook", nyxara_manager::ready::HOOK_REPO, pattern!(r"(?i)^vicehook-[\d.]+.*windows.*\.zip$"))
             }
-            "vise" => self.get_release("VISE", crate::ready::VISE_REPO, pattern!(r"(?i)^vise-runner-bundle-.*windows-x64\.zip$")),
-            "starter" => self.get_release("ViceHook loader", crate::ready::HOOK_REPO, pattern!(r"(?i)^vicehook-loader.*\.zip$")),
+            "vise" => self.get_release("VISE", nyxara_manager::ready::VISE_REPO, pattern!(r"(?i)^vise-runner-bundle-.*windows-x64\.zip$")),
+            "starter" => self.get_release("ViceHook loader", nyxara_manager::ready::HOOK_REPO, pattern!(r"(?i)^vicehook-loader.*\.zip$")),
             "runner" => self.choose_runner().map(|_| ()),
             "runtime" => self.host.open(RUNTIME),
             _ => Ok(()),
@@ -283,38 +283,46 @@ impl App {
     }
 
     // ------------------------------------------------------------ new versions of Nyxara
-    pub(super) fn look_for_release(&self, quiet: bool) -> Result<()> {
-        let found = if self.chosen("chan") == "Preview" { updates::all().map(|all| all.into_iter().next()) } else { updates::latest() };
-        let found = match found {
-            Err(_) if quiet => return Ok(()),
-            found => found.map_err(|_| anyhow!("GitHub could not be reached. Check your connection and try again."))?,
-        };
+    /// Ask GitHub for the newest version, and remember it if it is newer than this one. Returns what GitHub has.
+    pub(super) fn look_for_release(&self) -> Result<String> {
+        let found = if self.chosen("chan") == "Preview" {
+            match updates::all() {
+                Err(error) if updates::is_busy(&error) => updates::latest(),
+                all => all.map(|all| all.into_iter().max_by(|one, two| cmp_version(&one.version, &two.version))),
+            }
+        } else { updates::latest() };
+        let found = found.map_err(|error| match net::refused(&error) {
+            Some(code) => anyhow!("GitHub answered {code}."),
+            None => anyhow!("GitHub could not be reached. Check your connection and try again."),
+        })?;
+        let newest = found.as_ref().map(|found| found.version.clone()).unwrap_or_default();
         *self.release.lock() = found.filter(|found| cmp_version(&found.version, VERSION).is_gt());
         self.push();
-        Ok(())
+        Ok(newest)
     }
 
     pub fn check_release(self: &Arc<Self>) -> Result<Value> {
-        self.look_for_release(false)?;
+        let newest = self.look_for_release()?;
         let newer = self.release.lock().clone().unwrap_or_default();
-        Ok(json!({"newer": newer.version, "notes": util::cut(&newer.notes, 3000), "can": self.host.program().is_some()}))
+        Ok(json!({"newer": newer.version, "newest": newest, "notes": util::cut(&newer.notes, 3000), "can": self.host.program().is_some() && newer.program().is_some()}))
     }
 
     pub fn releases(self: &Arc<Self>) -> Result<Value> {
-        let all = updates::all()?;
+        let all = updates::all().map_err(|error| if updates::is_busy(&error) { anyhow!("GitHub is busy. Try again in a minute.") } else { error })?;
         let rows = all.iter().map(|one| json!({"v": one.version, "x": util::cut(&one.notes, 3000)})).collect();
         *self.releases.lock() = all;
         Ok(rows)
     }
 
-    /// Get the new Nyxara.exe, compare it with its checksum, and use it from the next start on, which is right away.
+    /// Get the new Nyxara.exe, compare it with its checksum, and use it from the next start on, which is right away. What Nyxara cannot
+    /// install itself is shown on GitHub.
     pub fn install_release(self: &Arc<Self>, version: Option<String>) -> Result<bool> {
         let release = match version.filter(|version| !version.is_empty()) {
             Some(version) => self.releases.lock().iter().find(|one| one.version == version).cloned(),
             None => self.release.lock().clone(),
         }.ok_or_else(|| anyhow!("That version isn't there any more. Check again."))?;
-        let Some(program) = self.host.program() else {
-            self.host.open(updates::PAGE)?;
+        let Some(program) = self.host.program().filter(|_| release.program().is_some()) else {
+            self.host.open(&release.page())?;
             return Ok(false);
         };
         let staged = updates::download(&release, program.parent().unwrap_or(&program))?;

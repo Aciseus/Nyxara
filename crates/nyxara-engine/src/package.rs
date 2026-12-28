@@ -1,17 +1,17 @@
 //! The tasks that look at many archives at once: the stored index of a game and searches in it, finding files by their
 //! contents, and comparing two versions.
 
-use crate::listing::readable;
-use crate::mods;
-use anyhow::{ensure, Context, Result};
 use nyxara_core::context::{hash_digits, Ctx};
+use nyxara_core::error::{ensure, Context, Result};
 use nyxara_core::hash::name64;
 use nyxara_core::kind;
 use nyxara_core::names::fits;
 use nyxara_core::rpf::Archive;
+use nyxara_engine::listing::readable;
+use nyxara_engine::mods;
 use nyxara_index::query::Query;
-use nyxara_index::update::{update, Plan};
 use nyxara_index::search;
+use nyxara_index::update::{update, Plan};
 use rayon::prelude::*;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -301,7 +301,7 @@ pub fn compare(versions: [(&Ctx, &Path); 2], changelog: Option<&Path>, mods: Opt
             let (own, name) = (archives[0].label.len(), old.file_name().unwrap_or_default().to_string_lossy());
             archives.iter_mut().for_each(|archive| archive.label = format!("{name}{}", &archive.label[own..]));
         }
-        Ok::<_, anyhow::Error>(rows(ctx, &archives))
+        Ok::<_, nyxara_core::error::Error>(rows(ctx, &archives))
     });
     let diff = Diff::new(before?, after?);
     let hit = mods.map_or(Ok(Vec::new()), |folder| mods::affected(ctx, folder, &diff))?;
@@ -328,7 +328,7 @@ pub fn compare(versions: [(&Ctx, &Path); 2], changelog: Option<&Path>, mods: Opt
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_engine::package::*;
 
     fn row(path: &str, size: u64, digest: Option<u64>) -> Row {
         Row { path: path.into(), size, stored: size, digest }

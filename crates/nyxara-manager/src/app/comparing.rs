@@ -1,11 +1,11 @@
 //! A file of the mod that is being made beside the one of the game, in the same form.
 
-use super::App;
-use crate::archives::{is_store, Item};
-use crate::compare::{lines, Line};
-use crate::disk;
-use crate::util::{human_size, safe_rel};
-use anyhow::{anyhow, bail, Result};
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::app::App;
+use nyxara_manager::archives::{is_store, Item};
+use nyxara_manager::compare::{lines, Line};
+use nyxara_manager::disk;
+use nyxara_manager::util::{human_size, safe_rel};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -113,7 +113,7 @@ impl App {
         }).collect::<Result<Vec<_>>>()?;
         let kind = kind_of(&own.path);
         let files = if kind == "picture" { kept.iter().map(|file| self.readable(file).ok_or_else(|| anyhow!("This picture can't be shown."))).collect::<Result<Vec<_>>>()? } else { kept };
-        let mark = format!("c{}", crate::util::token(8));
+        let mark = format!("c{}", nyxara_manager::util::token(8));
         found["kind"] = kind.into();
         for (at, name) in ["old", "new"].into_iter().enumerate() { found[name]["src"] = format!("view/{mark}/{at}").into(); }
         self.show(mark, files);
@@ -123,7 +123,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_manager::app::comparing::*;
 
     #[test]
     fn a_changed_file_belongs_to_one_of_the_game() {

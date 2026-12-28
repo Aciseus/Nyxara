@@ -1,10 +1,10 @@
 //! What went wrong, in words: logs of the game, error reports of Windows, and the mod that was mentioned last.
 
-use crate::disk;
-use crate::records::Mod;
-use crate::windows;
-use anyhow::{bail, Result};
 use indexmap::IndexMap;
+use nyxara_core::error::{bail, Result};
+use nyxara_manager::disk;
+use nyxara_manager::records::Mod;
+use nyxara_manager::windows;
 use regex::Regex;
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom};

@@ -1,7 +1,7 @@
 //! What only Windows can tell or do. Elsewhere the answers are empty.
 
-use crate::util::{check_command, env_path};
-use anyhow::Result;
+use nyxara_core::error::Result;
+use nyxara_manager::util::{check_command, env_path};
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -45,7 +45,7 @@ pub fn relaunch_elevated() -> Result<()> {
         Ok(())
     }
     #[cfg(not(windows))]
-    anyhow::bail!("Elevation is only supported on Windows.")
+    nyxara_core::error::bail!("Elevation is only supported on Windows.")
 }
 
 /// Hold `path` for as long as the answer lives. Nothing while another copy of Nyxara holds it. The system itself lets go of the file
@@ -103,11 +103,11 @@ pub fn open(target: &str) -> Result<()> {
     #[cfg(windows)]
     {
         let done = unsafe { windows_sys::Win32::UI::Shell::ShellExecuteW(std::ptr::null_mut(), wide("open").as_ptr(), wide(target).as_ptr(), std::ptr::null(), std::ptr::null(), 1) };
-        if done as isize <= 32 { anyhow::bail!("Windows could not open {target}."); }
+        if done as isize <= 32 { nyxara_core::error::bail!("Windows could not open {target}."); }
         Ok(())
     }
     #[cfg(not(windows))]
-    anyhow::bail!("{target} can only be opened on Windows.")
+    nyxara_core::error::bail!("{target} can only be opened on Windows.")
 }
 
 /// A program with a window has no console of its own: what it prints goes to the one it was started from.
@@ -135,7 +135,7 @@ pub fn balloon(window: isize, number: u32, title: &str, text: &str) {
 pub fn running(names: &[&str]) -> BTreeMap<u32, String> {
     #[cfg(test)]
     if true {
-        return crate::tests::running(names);
+        return nyxara_manager::tests::running(names);
     }
     #[allow(unused_mut)]
     let mut found = BTreeMap::new();
@@ -215,7 +215,7 @@ pub fn memory() -> u64 {
 
 /// Whether files can be made in a folder. Program Files says no without the rights of an administrator.
 pub fn can_write(folder: &Path) -> bool {
-    let path = folder.join(format!(".nyxara_{}", crate::util::token(8)));
+    let path = folder.join(format!(".nyxara_{}", nyxara_manager::util::token(8)));
     File::create(&path).is_ok() && std::fs::remove_file(&path).is_ok()
 }
 
@@ -256,7 +256,7 @@ pub fn steam_folders() -> Vec<PathBuf> {
             .filter_map(|(hive, key, name)| winreg::RegKey::predef(hive).open_subkey(key).ok()?.get_value::<String, _>(name).ok()).map(PathBuf::from).collect()
     }
     #[cfg(not(windows))]
-    [".steam/steam", ".local/share/Steam"].map(|name| crate::util::home().join(name)).to_vec()
+    [".steam/steam", ".local/share/Steam"].map(|name| nyxara_manager::util::home().join(name)).to_vec()
 }
 
 /// Where Windows says that programs with one of these words in their name are installed.

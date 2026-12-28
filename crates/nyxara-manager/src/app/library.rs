@@ -1,13 +1,13 @@
 //! The list of mods: what is on, in which order, what was uninstalled, and files that Nyxara did not put there.
 
-use super::{shown::sentence, App, ANY_FILE};
-use crate::found::State;
-use crate::library::{repo_of, CATEGORIES};
-use crate::manager::Mods;
-use crate::merger::can_merge;
-use crate::records::Mod;
-use crate::{disk, mirror};
-use anyhow::{anyhow, bail, Result};
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::app::{shown::sentence, App, ANY_FILE};
+use nyxara_manager::found::State;
+use nyxara_manager::library::{repo_of, CATEGORIES};
+use nyxara_manager::manager::Mods;
+use nyxara_manager::merger::can_merge;
+use nyxara_manager::records::Mod;
+use nyxara_manager::{disk, mirror};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -289,7 +289,7 @@ impl App {
                 let count = self.pending_rows(&resolution, &mods, &mm.state.journal()?, true).len();
                 mm.deploy(false)?;
                 self.empty_trash()?;
-                Ok::<_, anyhow::Error>((count, mm.check_ready(true)?))       // reads every file back from where it is now
+                Ok::<_, nyxara_core::error::Error>((count, mm.check_ready(true)?))       // reads every file back from where it is now
             })();
             self.busy("deploy", false);
             done?
@@ -323,7 +323,7 @@ impl App {
     }
 
     // ------------------------------------------------------------ files that several mods bring
-    fn clash(&self, key: &str) -> Result<(crate::resolver::Resolution, Mods)> {
+    fn clash(&self, key: &str) -> Result<(nyxara_manager::resolver::Resolution, Mods)> {
         let (resolution, mods) = (self.manager.resolve()?, self.manager.mods()?);
         if !resolution.conflicts.contains_key(key) {
             bail!("These mods don't share that file any more.");

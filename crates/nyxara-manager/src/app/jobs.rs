@@ -1,22 +1,22 @@
 //! Installing: a queue of mods that are downloaded, unpacked, checked and switched on.
 
-use super::{App, ANY_FILE};
-use crate::catalog::mod_key;
-use crate::downloads::{self, Asset, Cancelled, NeedsBrowser, Watch, ARCHIVES};
-use crate::ingestion::{self, ArchivePackage, NeedsChoice, Request};
-use crate::library::repo_of;
-use crate::records::Mod;
-use crate::util::{human_size, slug};
-use crate::disk;
-use anyhow::{anyhow, bail, Result};
 use indexmap::IndexSet;
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::app::{App, ANY_FILE};
+use nyxara_manager::catalog::mod_key;
+use nyxara_manager::disk;
+use nyxara_manager::downloads::{self, Asset, Cancelled, NeedsBrowser, Watch, ARCHIVES};
+use nyxara_manager::ingestion::{self, ArchivePackage, NeedsChoice, Request};
+use nyxara_manager::library::repo_of;
+use nyxara_manager::records::Mod;
+use nyxara_manager::util::{human_size, slug};
 use parking_lot::Mutex;
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// Files with these verdicts are put into the game without asking.
@@ -430,7 +430,7 @@ impl App {
             let done = (|| {
                 let waiting = mm.install_into_game()?;
                 self.empty_trash()?;
-                Ok::<_, anyhow::Error>((waiting, mm.check_ready(true)?))
+                Ok::<_, nyxara_core::error::Error>((waiting, mm.check_ready(true)?))
             })();
             self.busy("deploy", false);
             done?

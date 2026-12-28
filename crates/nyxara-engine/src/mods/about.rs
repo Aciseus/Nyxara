@@ -7,7 +7,7 @@
 //!
 //! `build` is the version of the game that it was made for, and `order` the place it wants among the installed mods.
 
-use anyhow::{ensure, Context, Result};
+use nyxara_core::error::{ensure, Context, Result};
 use nyxara_core::safe;
 use serde_json::Value;
 use std::path::Path;
@@ -24,7 +24,7 @@ impl About {
         if !file.is_file() {
             return Ok(None);
         }
-        super::read_json(&file).map(|value| Some(About(value)))
+        nyxara_engine::mods::read_json(&file).map(|value| Some(About(value)))
     }
 
     /// The same for a mod that is to be installed. It has to be right then.
@@ -91,8 +91,8 @@ fn check_name(name: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::tests::Folder;
+    use nyxara_engine::mods::about::*;
+    use nyxara_engine::tests::Folder;
     use serde_json::json;
 
     #[test]
@@ -132,7 +132,7 @@ mod tests {
         assert!(made.status.success(), "{made:?}");
         let error = About(json!({ "name": "m", "files": ["a.rpf/link/y.txt"] })).check(&folder.0.join("m")).unwrap_err().to_string();
         assert!(error.contains("a.rpf/link is a link to another place"), "{error}");
-        let files = crate::pack::files_in(&folder.0.join("m")).unwrap();
+        let files = nyxara_engine::pack::files_in(&folder.0.join("m")).unwrap();
         assert_eq!(files.iter().map(|(path, _)| &path[..]).collect::<Vec<_>>(), ["a.rpf/x.txt"]);
         std::fs::remove_dir(link).unwrap();
     }

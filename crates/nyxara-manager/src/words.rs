@@ -58,7 +58,7 @@ fn say_one(language: &str, sentence: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_manager::words::*;
 
     #[test]
     fn the_page_s_words_are_read() {

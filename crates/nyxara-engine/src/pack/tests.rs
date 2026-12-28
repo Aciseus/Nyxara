@@ -1,7 +1,7 @@
-use super::*;
-use crate::tests::{archive, ctx, with_columns, Folder};
 use nyxara_core::platform::XBOX_SERIES;
 use nyxara_core::table::{NAME, PLACE, RESOURCE_PLACE};
+use nyxara_engine::pack::*;
+use nyxara_engine::tests::{archive, ctx, with_columns, Folder};
 use nyxara_formats::pso::making::{Making, Put};
 use nyxara_formats::texttable::making::table;
 
@@ -207,6 +207,6 @@ fn all_archives_get_in_place_or_none() {
     assert_eq!(there(), ["a.rpf", "a.rpf.old", "dlc/b.rpf"]);
     assert_eq!(std::fs::read(out.join("a.rpf.old")).unwrap(), b"before");
     // the game itself is never written to
-    let own = super::build(&ctx, &game, given(&[("a.rpf/x", &file)]), &game).map(drop).unwrap_err().to_string();
+    let own = nyxara_engine::pack::build(&ctx, &game, given(&[("a.rpf/x", &file)]), &game).map(drop).unwrap_err().to_string();
     assert!(own.contains("the game's own file") && files_in(&game).unwrap().len() == 2, "{own}");
 }

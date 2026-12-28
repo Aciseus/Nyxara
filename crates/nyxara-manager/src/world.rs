@@ -1,12 +1,12 @@
 //! The map of the game: made once by the engine, then read piece by piece.
 
-use crate::archives::{Stopped, Tell};
-use crate::args;
-use crate::disk::{self, About};
-use crate::engine::Watch;
-use crate::manager::Manager;
-use crate::util::{read_json, thousands, write_json};
-use anyhow::{anyhow, bail, Result};
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::archives::{Stopped, Tell};
+use nyxara_manager::args;
+use nyxara_manager::disk::{self, About};
+use nyxara_manager::engine::Watch;
+use nyxara_manager::manager::Manager;
+use nyxara_manager::util::{read_json, thousands, write_json};
 use parking_lot::Mutex;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -29,6 +29,36 @@ const STEPS: [(&str, &str); 5] = [
 const MOST: u64 = 64 << 20;
 /// The variables of a weather that a plain picture can use.
 const SKY: [&str; 5] = ["light_dir_", "sky_scattering_s", "sky_scattering_aerosol_density_scale", "ambient_sky_", "local_atmosphere_fog_density"];
+
+/// What says of a placement that it stands in an interior.
+const INSIDE: u8 = 3;
+
+/// A row of `places.bin` or `sets.bin`.
+struct Thing {
+    place: [f32; 3],
+    turn: [f32; 4],
+    scale: [f32; 2],
+    model: u32,
+    file: u32,
+    level: u8,
+    kind: u8,
+}
+
+impl Thing {
+    fn of(row: &[u8; PLACE]) -> Self {
+        let four = |at: usize| [row[at], row[at + 1], row[at + 2], row[at + 3]];
+        let float = |at: usize| f32::from_le_bytes(four(at));
+        Self {
+            place: [0, 4, 8].map(float),
+            turn: [12, 14, 16, 18].map(|at| f32::from(i16::from_le_bytes([row[at], row[at + 1]])) / 32767.0),
+            scale: [20, 24].map(float),
+            model: u32::from_le_bytes(four(36)),
+            file: u32::from_le_bytes(four(44)),
+            level: row[48],
+            kind: row[49],
+        }
+    }
+}
 
 /// What was read of the map once.
 #[derive(Default)]
@@ -155,6 +185,43 @@ impl World {
         Ok(found)
     }
 
+    /// The things of an interior and of its `sets`, each a first row and a count: for each the path of its model, its name, and its place,
+    /// turn and size there. The middle of the interior is at 0. Then how many of them have no model.
+    pub fn inside(&self, id: u64, sets: &[[u64; 2]]) -> Result<(String, Vec<Value>, usize)> {
+        let all = self.interiors()?;
+        let own = all.iter().find(|one| one["id"].as_u64() == Some(id)).ok_or_else(|| anyhow!("There is no such interior."))?;
+        let point = |one: &Value| [0, 1, 2].map(|axis| one["at"][axis].as_f64().unwrap_or(0.0) as f32);
+        let (at, file) = (point(own), own["file"].as_u64().unwrap_or(u64::MAX));
+        // most map files place one interior. Where there are more, a thing belongs to the nearest one
+        let others: Vec<[f32; 3]> = all.iter().filter(|one| one["file"].as_u64() == Some(file) && one["id"] != own["id"] && one["things"].as_u64() > Some(0)).map(point).collect();
+        let far = |a: [f32; 3], b: [f32; 3]| (0..3).map(|axis| (a[axis] - b[axis]).powi(2)).sum::<f32>();
+        let mut rows = Vec::new();
+        let path = self.folder.join("places.bin");
+        let mut table = std::io::BufReader::with_capacity(PLACE << 14, std::fs::File::open(&path).about(&path)?);
+        let mut row = [0; PLACE];
+        while own["things"].as_u64() > Some(0) && table.read_exact(&mut row).is_ok() {
+            let thing = Thing::of(&row);
+            if thing.kind == INSIDE && u64::from(thing.file) == file && !others.iter().any(|other| far(thing.place, *other) < far(thing.place, at)) { rows.push(thing); }
+        }
+        let known: Vec<[u64; 2]> = own["sets"].as_array().into_iter().flatten().filter_map(|set| Some([set[1].as_u64()?, set[2].as_u64()?])).collect();
+        for set in sets {
+            if !known.contains(set) { bail!("This interior has no such set."); }
+            let [first, count] = *set;
+            if count > 0 { rows.extend(self.part("sets", first, count)?.chunks_exact(PLACE).map(|row| Thing::of(row.try_into().unwrap_or(&[0; PLACE])))); }
+        }
+        // what is seen from far away stands there a second time
+        rows.retain(|thing| matches!(thing.level, 0 | 5));
+        let count = rows.len();
+        let things = rows.into_iter().map(|thing| {
+            let path = self.line("models.txt", thing.model as usize)?;
+            let place: [f32; 3] = std::array::from_fn(|axis| thing.place[axis] - at[axis]);
+            Ok((!path.is_empty()).then(|| json!({"name": self.title(&path).split('.').next(), "path": path, "place": place, "turn": thing.turn, "scale": thing.scale})))
+        }).collect::<Result<Vec<_>>>()?;
+        let things: Vec<Value> = things.into_iter().flatten().collect();
+        let missing = count - things.len();
+        Ok((number_of(own, "title"), things, missing))
+    }
+
     /// The interiors the way the window lists them.
     pub fn interior_rows(&self) -> Result<Vec<Value>> {
         let named = |row: &Value| { let mut row = row.as_array().cloned().unwrap_or_default(); if let Some(first) = row.first_mut() { *first = self.word_or_number(first.as_str().unwrap_or("")).into(); } Value::Array(row) };
@@ -279,5 +346,43 @@ impl Manager {
             result.push(Value::Object(weather));
         }
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use nyxara_manager::world::*;
+
+    fn row(place: [f32; 3], model: u32, file: u32, level: u8, kind: u8) -> Vec<u8> {
+        let mut row: Vec<u8> = place.iter().flat_map(|number| number.to_le_bytes()).collect();
+        row.extend([0i16, 0, 0, 32767].iter().flat_map(|number| number.to_le_bytes()));
+        row.extend([1f32, 1.0, 50.0, 0.0].iter().flat_map(|number| number.to_le_bytes()));
+        row.extend([model, 7, file].iter().flat_map(|number| number.to_le_bytes()));
+        row.extend([level, kind, 0, 0]);
+        row
+    }
+
+    #[test]
+    fn what_stands_in_an_interior() {
+        let folder = nyxara_manager::disk::Box::new(&std::env::temp_dir(), "nyxara-world").unwrap();
+        let world = World::new(&folder);
+        disk::make_dir(&world.folder).unwrap();
+        let write = |name: &str, bytes: &[u8]| disk::write(&world.folder.join(name), bytes).unwrap();
+        // two bars that one map file places, and a shop of another; a chair of each, one that stands on the street, and one seen from far away
+        write("interiors.json", br#"[{"name":"00000001","at":[100,0,10],"file":0,"things":2,"sets":[["00000009",1,2]]},{"name":"00000002","at":[200,0,10],"file":0,"things":1,"sets":[]},{"name":"00000003","at":[101,0,10],"file":1,"things":1}]"#);
+        write("words.json", br#"{"00000001":"bar"}"#);
+        write("maps.txt", b"levels.rpf/bars\nlevels.rpf/shop\n");
+        write("models.txt", b"props.rpf/chair.zdr\nprops.rpf/more.zdd#00000001\n");
+        let near = [row([102.0, 1.0, 10.0], 0, 0, 0, 3), row([198.0, 0.0, 10.0], 0, 0, 0, 3), row([101.0, 0.0, 10.0], 0, 1, 0, 3), row([103.0, 0.0, 10.0], 0, 0, 0, 0), row([102.0, 1.0, 10.0], 0, 0, 1, 3), row([99.0, 0.0, 10.0], u32::MAX, 0, 5, 3)];
+        write("places.bin", &near.concat());
+        write("sets.bin", &[row([0.0; 3], 0, 0, 0, 3), row([100.0, 5.0, 12.0], 1, 0, 0, 3), row([0.0; 3], 0, 0, 1, 3)].concat());
+
+        let (title, things, missing) = world.inside(0, &[]).unwrap();
+        assert_eq!((&title[..], things.len(), missing), ("bar", 1, 1));
+        assert_eq!(things[0], json!({ "name": "chair", "path": "props.rpf/chair.zdr", "place": [2.0, 1.0, 0.0], "turn": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0] }));
+        let (_, things, _) = world.inside(0, &[[1, 2]]).unwrap();
+        assert_eq!((things.len(), &things[1]["place"], &things[1]["name"]), (2, &json!([0.0, 5.0, 2.0]), &json!("bar")));
+        assert_eq!(world.inside(1, &[]).unwrap().1.len(), 1);
+        assert!(world.inside(0, &[[0, 3]]).is_err() && world.inside(9, &[]).is_err());
     }
 }

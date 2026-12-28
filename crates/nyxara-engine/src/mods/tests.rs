@@ -1,6 +1,6 @@
-use super::*;
-use crate::pack::files_in;
-use crate::tests::{archive, ctx, Folder};
+use nyxara_engine::mods::*;
+use nyxara_engine::pack::files_in;
+use nyxara_engine::tests::{archive, ctx, Folder};
 use nyxara_formats::texttable::making::table;
 use package::{Diff, Row};
 

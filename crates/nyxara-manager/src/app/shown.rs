@@ -1,18 +1,18 @@
 //! The state of everything as the page shows it: one object with the mods, conflicts, profiles and the game.
 
-use super::{several, App};
-use crate::config::{storefront, Build, VERSION};
-use crate::library::{category_now, repo_of, source_of, CATEGORIES};
-use crate::manager::Mods;
-use crate::merger::can_merge;
-use crate::profiles::{Entry, Profile};
-use crate::ready::Ready;
-use crate::resolver::{Issue, Level, Resolution};
-use crate::state::Entry as Placed;
-use crate::util::{human_size, read_json, write_json};
-use crate::{disk, windows};
-use anyhow::Result;
 use indexmap::{IndexMap, IndexSet};
+use nyxara_core::error::Result;
+use nyxara_manager::app::{several, App};
+use nyxara_manager::config::{storefront, Build, VERSION};
+use nyxara_manager::library::{category_now, repo_of, source_of, CATEGORIES};
+use nyxara_manager::manager::Mods;
+use nyxara_manager::merger::can_merge;
+use nyxara_manager::profiles::{Entry, Profile};
+use nyxara_manager::ready::Ready;
+use nyxara_manager::resolver::{Issue, Level, Resolution};
+use nyxara_manager::state::Entry as Placed;
+use nyxara_manager::util::{human_size, read_json, write_json};
+use nyxara_manager::{disk, windows};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
 

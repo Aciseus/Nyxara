@@ -1,13 +1,13 @@
 //! The index of the whole game: every archive, file and text, read once by the engine and searched at once after that.
 //! `nyxara-index` makes it; here it is asked.
 
-use crate::archives::{Item, Stopped, Tell};
-use crate::args;
-use crate::engine::Watch;
-use crate::manager::Manager;
-use crate::util::{natural, seconds_now};
-use crate::{disk, windows};
-use anyhow::Result;
+use nyxara_core::error::Result;
+use nyxara_manager::archives::{Item, Stopped, Tell};
+use nyxara_manager::args;
+use nyxara_manager::engine::Watch;
+use nyxara_manager::manager::Manager;
+use nyxara_manager::util::{natural, seconds_now};
+use nyxara_manager::{disk, windows};
 use parking_lot::Mutex;
 use rusqlite::{params_from_iter, types::Value as Cell, Connection, Row};
 use serde::Serialize;
@@ -322,7 +322,7 @@ impl Manager {
 
     /// The files of one list, each with the group it belongs to.
     pub fn files_of(&self, key: &str) -> Result<Vec<Item>> {
-        let (_, belongs) = LISTS.iter().find(|(name, _)| *name == key).ok_or_else(|| anyhow::anyhow!("There is no list called {key}."))?;
+        let (_, belongs) = LISTS.iter().find(|(name, _)| *name == key).ok_or_else(|| nyxara_core::error::anyhow!("There is no list called {key}."))?;
         let mut rows = self.ask_index(&format!("SELECT {COLUMNS} WHERE {belongs}"), vec![], read_item)?;
         if key == "scripts" {
             return Ok(rows);
@@ -473,7 +473,7 @@ pub fn stamp() -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_manager::gamefiles::*;
 
     #[test]
     fn groups_come_from_names_and_folders() {

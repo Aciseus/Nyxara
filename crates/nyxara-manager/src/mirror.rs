@@ -3,16 +3,16 @@
 //! A mod that somebody put there without Nyxara joins the list where it stands: Nyxara keeps a copy, notes which files belong to it, and
 //! leaves the folder as it is. From then on it can be switched off, ordered and taken out like every other mod.
 
-use crate::deployer::{MODS, VISE};
-use crate::found::{is_library, needed_in, with_settings, Found, State as FoundState};
-use crate::ingestion::Request;
-use crate::library::BESIDE_DLLS;
-use crate::manager::Manager;
-use crate::places::Layout;
-use crate::records::Mod;
-use crate::util::{self, file_hash, sha256_file, slug, token};
-use crate::disk;
-use anyhow::{bail, Result};
+use nyxara_core::error::{bail, Result};
+use nyxara_manager::deployer::{MODS, VISE};
+use nyxara_manager::disk;
+use nyxara_manager::found::{is_library, needed_in, with_settings, Found, State as FoundState};
+use nyxara_manager::ingestion::Request;
+use nyxara_manager::library::BESIDE_DLLS;
+use nyxara_manager::manager::Manager;
+use nyxara_manager::places::Layout;
+use nyxara_manager::records::Mod;
+use nyxara_manager::util::{self, file_hash, sha256_file, slug, token};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -163,7 +163,7 @@ impl Manager {
                 }
                 if !partners.is_empty() || HOOK.contains(&disk::name(path).to_lowercase().as_str()) {
                     one.category = "Tools".into();
-                    if one.github.is_empty() { one.github = crate::ready::HOOK_REPO.into(); }
+                    if one.github.is_empty() { one.github = nyxara_manager::ready::HOOK_REPO.into(); }
                 }
                 self.state.save_mod(&one)?;
                 one

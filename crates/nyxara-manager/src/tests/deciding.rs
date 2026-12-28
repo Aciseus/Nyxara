@@ -1,13 +1,13 @@
 //! Which mod wins, what a mod needs, and files that several mods were put together in.
 
-use super::*;
-use crate::config::{Build, Settings};
-use crate::manifest::{satisfies, Manifest};
-use crate::merger::{merge_files, MergeError};
-use crate::profiles::Entry;
-use crate::records::{Dependency, ModFile};
-use crate::resolver::{auto_sort, resolve, Resolution};
 use indexmap::IndexMap;
+use nyxara_manager::config::{Build, Settings};
+use nyxara_manager::manifest::{satisfies, Manifest};
+use nyxara_manager::merger::{merge_files, MergeError};
+use nyxara_manager::profiles::Entry;
+use nyxara_manager::records::{Dependency, ModFile};
+use nyxara_manager::resolver::{auto_sort, resolve, Resolution};
+use nyxara_manager::tests::*;
 use serde_json::json;
 
 fn one(id: &str, files: &[(&str, &str)]) -> Mod {
@@ -32,7 +32,7 @@ fn run(mods: &[Mod], order: &str) -> Resolution {
     resolve(&all(mods), &entries(order), &Settings::default(), &Build::default(), |_| None)
 }
 
-fn codes<'a>(issues: impl Iterator<Item = &'a crate::resolver::Issue>) -> Vec<&'static str> {
+fn codes<'a>(issues: impl Iterator<Item = &'a nyxara_manager::resolver::Issue>) -> Vec<&'static str> {
     issues.map(|issue| issue.code).collect()
 }
 

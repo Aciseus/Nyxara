@@ -1,9 +1,9 @@
 //! Looks for the folders that Nyxara needs: the game, a launcher, its mods folder, and VISE.
 
-use crate::config::{own_folder, GAME_EXE};
-use crate::places::VISE_CORE;
-use crate::util::{self, env_path, norm};
-use crate::{disk, runners, windows};
+use nyxara_manager::config::{own_folder, GAME_EXE};
+use nyxara_manager::places::VISE_CORE;
+use nyxara_manager::util::{self, env_path, norm};
+use nyxara_manager::{disk, runners, windows};
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};

@@ -1,13 +1,13 @@
 //! The engine in a process of its own. Nyxara starts itself once more with `--engine`, so Stop can end a task at any moment, and a
 //! broken file in the game cannot take the window with it.
 
-use crate::config::{has_game, GAME_EXE};
-use crate::disk::About;
-use crate::downloads::Cancelled;
-use crate::manager::Manager;
-use crate::util::{self, check_command};
-use crate::windows::quietly;
-use anyhow::{anyhow, bail, Result};
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::config::{has_game, GAME_EXE};
+use nyxara_manager::disk::About;
+use nyxara_manager::downloads::Cancelled;
+use nyxara_manager::manager::Manager;
+use nyxara_manager::util::{self, check_command};
+use nyxara_manager::windows::quietly;
 use parking_lot::Mutex;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -16,9 +16,9 @@ use std::fmt;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// The argument that makes Nyxara the engine.

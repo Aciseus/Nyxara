@@ -1,11 +1,11 @@
 //! Saving things of the game on this computer: files, textures, sounds, pictures and films. Nothing is ever written over.
 
-use super::App;
-use crate::archives::{free, is_loose};
-use crate::disk;
-use crate::util::{human_size, safe_name};
-use anyhow::{anyhow, bail, Result};
 use base64::prelude::{Engine, BASE64_STANDARD};
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::app::App;
+use nyxara_manager::archives::{free, is_loose};
+use nyxara_manager::disk;
+use nyxara_manager::util::{human_size, safe_name};
 use serde_json::{json, Value};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -205,7 +205,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_manager::app::saving::*;
 
     #[test]
     fn one_file_is_shown_itself_and_several_by_their_folder() {

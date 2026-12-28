@@ -2,21 +2,23 @@
 //!
 //! Some sorts become a file for each one they find, with `index.jsonl` beside them, which has a line for each: films, game data as
 //! JSON, tables as XML, walking maps as glTF. For others all files together make one: the height of the land, how vehicles drive,
-//! what vehicles, weapons and clothes there are. Without a folder to write to it only says what there is.
+//! what vehicles, weapons and clothes there are. What the world has besides its models, and the lists of the game, become a file for
+//! each sort of thing. Without a folder to write to it only says what there is.
 //!
 //! A file that cannot be read is reported and does not stop the others.
 
-use anyhow::{bail, ensure, Context, Result};
 use nyxara_core::context::{claim, safe, Ctx};
+use nyxara_core::error::{bail, ensure, Context, Result};
 use nyxara_core::hash::joaat;
 use nyxara_core::kind;
 use nyxara_core::rpf::{Archive, Entry};
 use nyxara_formats::catalogue::{clothes, handling, vehicles, weapons};
 use nyxara_formats::heightmap::{self, HeightMap, Side};
-use nyxara_formats::{looks, navmesh, pso, rbf, shapes, texttable};
+use nyxara_formats::survey::{self, Sort, Survey};
+use nyxara_formats::{audio::meta, awc, breaking, cloth, dialogue::Talk, font, looks, model, navmesh, pso, rbf, shapes, sizes, subtitles, texttable, weather};
 use rayon::prelude::*;
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -44,6 +46,28 @@ pub enum What {
     Weapons,
     /// Clothes and outfits of each character
     Wardrobe,
+    /// What the world has besides models: roads, car parks, lifts, water, cover, zones, missions and more, as JSON and glTF
+    World,
+    /// Tattoos, shops and prices, number plates, liveries, the order of the story, events of cutscenes
+    Lists,
+    /// Which sound plays which wave, who says what, and the songs of the radio, as JSON
+    Sounds,
+    /// Who says which line, with its text and its sound, as JSON
+    Dialogue,
+    /// The fonts of the menus as TrueType
+    Fonts,
+    /// The subtitles of the films as SRT, with what they say
+    Subtitles,
+    /// Which models use each texture, and for what
+    Users,
+    /// The weathers with their light at each hour, and what changes them, as JSON
+    Weather,
+    /// Every model of the map: its size, how far away it is drawn, at which hours it is there, its file
+    Models,
+    /// How things break: what they consist of, how much each part weighs and takes, as JSON
+    Breaking,
+    /// Cloth that moves by itself: its points and springs as JSON, its shape as glTF
+    Cloth,
 }
 
 #[derive(clap::Args)]
@@ -109,6 +133,13 @@ impl Job<'_> {
         files
     }
 
+    /// Files of one of these sorts or of none, that are neither large nor in blocks, as those of the game's memory are.
+    fn simple(&self, sorts: &[&str]) -> Vec<File<'_>> {
+        let mut files = self.files(sorts, true);
+        files.retain(|file| file.1.size <= LARGEST && file.1.first == 0);
+        files
+    }
+
     /// Does something with the contents of each file, many at a time, and tells how far it is. What it cannot read is reported.
     fn each<T: Send>(&self, files: &[File], work: impl Fn(File, &[u8], usize) -> Result<Option<T>> + Sync) -> Vec<T> {
         let done = AtomicUsize::new(0);
@@ -167,7 +198,7 @@ impl Job<'_> {
         let (mut copied, mut rows) = (0, Vec::new());
         for file @ (archive, entry) in files {
             let path = self.path(file);
-            let row = crate::serve::film(archive, entry).and_then(|film| {
+            let row = nyxara_engine::serve::film(archive, entry).and_then(|film| {
                 let name = self.ctx.name(entry);
                 let inner = name.rsplit_once('/').map_or("", |parts| parts.0);
                 // archives of films have a folder for each sort; without one the archive says it
@@ -276,6 +307,212 @@ impl Job<'_> {
         if items.is_empty() { return Ok(Vec::new()); }
         let saved = self.save_json(name, value)?;
         Ok(items.iter().map(|item| json!({ "path": item["name"].as_str().or(item["model"].as_str()), "hash": item["hash"], "file": saved })).collect())
+    }
+
+    /// All things of these sorts, a file for each sort: its lines as JSON, and where they are as glTF.
+    fn survey(&self, sorts: &'static [Sort]) -> Result<Vec<Value>> {
+        let all = self.each(&self.data(), |file, contents, first| {
+            let found = Survey::of(sorts, contents, first, &self.path(file), &|hash| self.word(hash), &|hash| self.model(hash))?;
+            Ok((!found.is_empty()).then_some(found))
+        });
+        let mut whole = Survey::default();
+        for found in all { whole.join(found); }
+        whole.topics()?.into_iter().map(|topic| {
+            let file = self.save(&format!("{}.json", topic.name), format!("[\n{}\n]\n", topic.lines.join(",\n")).as_bytes())?;
+            let model = topic.model.map(|model| self.save(&format!("{}.glb", topic.name), &model)).transpose()?;
+            Ok(json!({ "path": topic.name, "file": file, "model": model, "things": topic.lines.len() }))
+        }).collect()
+    }
+
+    fn sounds(&self) -> Result<Vec<Value>> {
+        let waves = |hash: u32| self.ctx.short.get(hash, nyxara_core::short::Kind::Sound).map(str::to_string);
+        Ok(self.each(&self.simple(&["data"]), |file, contents, _| {
+            if !meta::is_one(contents) { return Ok(None); }
+            let about = meta::to_json(contents, &|hash| self.word(hash), &waves)?;
+            let (path, count) = (self.path(file), ["voices", "stations", "objects"].iter().find_map(|list| about[list].as_array()).map(Vec::len));
+            Ok(Some(json!({ "path": path, "file": self.save_json(&format!("{path}.json"), &about)?, "sort": about["sort"], "things": count })))
+        }))
+    }
+
+    fn dialogue(&self) -> Result<Vec<Value>> {
+        let mut found = self.each(&self.data(), |file, contents, first| {
+            let path = self.path(file);
+            let talk = Talk::of(contents, first, &path)?;
+            Ok((!talk.is_empty()).then_some((path, talk)))
+        });
+        found.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut talk = Talk::default();
+        for (_, other) in found { talk.join(other); }
+        if talk.is_empty() { return Ok(Vec::new()); }
+        let wanted: HashSet<u32> = talk.lines().iter().map(|line| line.hash()).collect();
+        let mut banks: HashMap<u32, Vec<String>> = HashMap::new();
+        let mut sounds = self.each(&self.files(&["sound"], false), |file, contents, _| {
+            let mut here: Vec<u32> = awc::hashes(contents)?.into_iter().map(|hash| hash & nyxara_core::short::SOUND_BITS).filter(|hash| wanted.contains(hash)).collect();
+            here.sort_unstable();
+            here.dedup();
+            Ok((!here.is_empty()).then(|| (self.path(file), here)))
+        });
+        sounds.sort_unstable();
+        for (path, hashes) in sounds { hashes.into_iter().for_each(|hash| banks.entry(hash).or_default().push(path.clone())); }
+        let texts = self.texts();
+        let lines = talk.as_json(&|hash| self.word(hash), |label| texts.get(&joaat(label)).cloned(), |hash| banks.get(&hash).cloned().unwrap_or_default());
+        let rows: Vec<String> = lines.iter().map(Value::to_string).collect();
+        let file = self.save("dialogue.json", format!("[\n{}\n]\n", rows.join(",\n")).as_bytes())?;
+        Ok(lines.into_iter().map(|mut line| { line["path"] = line["label"].clone(); line["file"] = file.clone().into(); line }).collect())
+    }
+
+    fn fonts(&self) -> Result<Vec<Value>> {
+        // the same font is in many movies: one with more letters wins
+        let mut all: Vec<(String, font::Font, String)> = self.each(&self.simple(&["interface"]), |file, contents, _| {
+            if !font::is_movie(contents) { return Ok(None); }
+            Ok(Some(font::read(contents)?.into_iter().map(|font| (font.title(), font, self.path(file))).collect::<Vec<_>>()))
+        }).into_iter().flatten().collect();
+        all.sort_by(|a, b| (&a.0, b.1.count(), &a.2).cmp(&(&b.0, a.1.count(), &b.2)));
+        all.dedup_by(|later, first| later.0 == first.0);
+        all.into_iter().map(|(title, font, path)| {
+            let saved = self.save(&format!("{}.ttf", title.replace('/', "_")), &font.ttf()?)?;
+            Ok(json!({ "path": path, "file": saved, "name": font.name, "bold": font.bold, "italic": font.italic, "letters": font.count() }))
+        }).collect()
+    }
+
+    fn subtitles(&self) -> Result<Vec<Value>> {
+        let texts = self.texts();
+        Ok(self.each(&self.data(), |file, contents, _| {
+            if !contents.starts_with(rbf::MAGIC) { return Ok(None); }
+            let Some((block, lines)) = subtitles::read(contents)?.filter(|film| !film.1.is_empty()) else { return Ok(None) };
+            let (path, text) = (self.path(file), |label: &str| texts.get(&joaat(label)).cloned());
+            let known = lines.iter().filter(|line| text(&line.label).is_some()).count();
+            let name = path.rsplit('/').next().unwrap_or(&path);
+            let saved = self.save(&format!("{}.srt", name.rsplit_once('.').map_or(name, |parts| parts.0)), subtitles::to_srt(&lines, text).as_bytes())?;
+            Ok(Some(json!({ "path": path, "file": saved, "texts": block, "lines": lines.len(), "known": known })))
+        }))
+    }
+
+    /// Every texture that a model uses, with the models and what it is there for: its colours, its normals and so on.
+    fn users(&self) -> Result<Vec<Value>> {
+        type Users = BTreeMap<u64, (std::collections::BTreeSet<u32>, Vec<usize>)>;
+        let files = self.files(&["model"], false);
+        let found = self.each(&files, |file, contents, first| {
+            let ending = ["dr", "dd", "ft"].iter().any(|ending| self.ctx.name(file.1).ends_with(&self.ctx.exe.platform.ext(ending)));
+            if !ending || first == 0 { return Ok(None); }
+            Ok(Some((self.path(file), model::maps(contents, first)?)))
+        });
+        let mut paths: Vec<(String, Vec<(u64, Vec<u32>)>)> = found;
+        paths.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        let mut users = Users::new();
+        for (number, (_, maps)) in paths.iter().enumerate() {
+            for (texture, uses) in maps {
+                let user = users.entry(*texture).or_default();
+                user.0.extend(uses);
+                user.1.push(number);
+            }
+        }
+        let list: Vec<Value> = users.iter().map(|(hash, (uses, models))| json!({
+            "hash": format!("{hash:016x}"), "name": self.model(*hash), "for": uses.iter().map(|what| pso::named(*what, &|hash| self.word(hash))).collect::<Vec<_>>(), "models": models.iter().map(|number| &paths[*number].0).collect::<Vec<_>>(),
+        })).collect();
+        self.list("texture users.json", &json!(list), &list)
+    }
+
+    /// Weather and light: a file for each weather, and one for all of each other sort.
+    fn weather(&self) -> Result<Vec<Value>> {
+        let mut texts = self.each(&self.simple(&["data"]), |file, contents, _| {
+            if !weather::is_one(contents) { return Ok(None); }
+            Ok(Some((self.path(file), weather::read(contents)?)))
+        });
+        texts.sort_by(|a, b| a.0.cmp(&b.0));
+        // the hours lie together in one text, but there can be several of these
+        let of = |found: &[(weather::Sort, Value)], sort| -> Vec<Value> { found.iter().filter(|one| one.0 == sort).map(|one| one.1.clone()).collect() };
+        let hours: Vec<Vec<Value>> = texts.iter().map(|text| of(&text.1, weather::Sort::Hours)).filter(|hours| !hours.is_empty()).collect();
+        let mut names: HashMap<String, usize> = HashMap::new();
+        let mut others: BTreeMap<weather::Sort, Vec<Value>> = BTreeMap::new();
+        let mut rows = Vec::new();
+        for (path, found) in texts {
+            for (sort, mut one) in found {
+                if sort != weather::Sort::Weathers {
+                    if one.is_object() { one["from"] = path.clone().into(); }
+                    others.entry(sort).or_default().push(one);
+                    continue;
+                }
+                for hours in &hours { if one["hours"].is_null() { weather::at_hours(&mut one, hours); } }
+                one["from"] = path.clone().into();
+                let stem = path.rsplit('/').next().unwrap_or(&path);
+                let mut name = one["name"].as_str().filter(|name| !name.is_empty()).unwrap_or(stem.rsplit_once('.').map_or(stem, |parts| parts.0)).replace(['/', '\\'], "_");
+                let count = names.entry(name.to_lowercase()).or_default();
+                *count += 1;
+                if *count > 1 { name = format!("{name} ({count})"); }
+                rows.push(json!({ "path": name, "file": self.save_json(&format!("{}/{name}.json", sort.file()), &one)?, "from": path }));
+            }
+        }
+        for (sort, list) in others { rows.push(json!({ "path": sort.file(), "file": self.save_json(&format!("{}.json", sort.file()), &json!(list))?, "things": list.len() })); }
+        Ok(rows)
+    }
+
+    fn models(&self) -> Result<Vec<Value>> {
+        let ending = self.ctx.exe.platform.ext("typ");
+        let mut types = self.files(&["map"], false);
+        types.retain(|file| self.ctx.name(file.1).ends_with(&ending));
+        let mut all = self.each(&types, |file, contents, first| Ok(Some((self.path(file), sizes::read(contents, first)?))));
+        all.sort_by(|a, b| a.0.cmp(&b.0));
+        // the file of a shape, by the hash of its path and by its name
+        let (mut paths, mut names) = (HashMap::new(), HashMap::new());
+        for file in self.files(&["model"], false) {
+            let path = self.path(file);
+            let stem = path.rsplit('/').next().and_then(|name| name.rsplit_once('.')).map(|parts| joaat(parts.0));
+            for name in [file.1.short.filter(|name| *name != 0), stem].into_iter().flatten() { names.entry(name).or_insert_with(|| path.clone()); }
+            paths.entry(file.1.name).or_insert(path);
+        }
+        // most models are called like their file
+        let asked: HashSet<u32> = all.iter().flat_map(|types| &types.1).flat_map(|size| [size.name, size.shape]).collect();
+        let called: HashMap<u32, &str> = self.ctx.names.all().filter_map(|name| {
+            let name = name.rsplit('/').next().unwrap_or(name);
+            let name = name.split_once('.').map_or(name, |parts| parts.0);
+            Some((joaat(name), name)).filter(|one| asked.contains(&one.0))
+        }).collect();
+        let word = |hash: u32| called.get(&hash).map(|name| name.to_string()).or_else(|| self.word(hash));
+        // packs of the game say the same again
+        let mut seen = HashSet::new();
+        let mut rows = Vec::new();
+        for (types, sizes) in &all {
+            for size in sizes {
+                let file = paths.get(&size.path).or_else(|| names.get(&size.shape)).or_else(|| names.get(&size.name)).map(String::as_str);
+                let mut row = size.json(&word, file, "");
+                if !seen.insert(row.to_string()) { continue; }
+                row["from"] = types.clone().into();
+                rows.push(row);
+            }
+        }
+        if rows.is_empty() { return Ok(rows); }
+        rows.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+        let lines: Vec<String> = rows.iter().map(Value::to_string).collect();
+        let saved = self.save("models.json", format!("[\n{}\n]\n", lines.join(",\n")).as_bytes())?;
+        Ok(rows.into_iter().map(|row| json!({ "path": row["name"], "hash": row["hash"], "file": saved })).collect())
+    }
+
+    fn breaking(&self) -> Result<Vec<Value>> {
+        let ending = self.ctx.exe.platform.ext("ft");
+        let mut files = self.files(&["model"], false);
+        files.retain(|file| file.1.first > 0 && self.ctx.name(file.1).ends_with(&ending));
+        Ok(self.each(&files, |file, contents, first| {
+            let Some(about) = breaking::read(contents, first, &|hash| self.word(hash))? else { return Ok(None) };
+            let path = self.path(file);
+            Ok(Some(json!({ "path": path, "file": self.save_json(&format!("{path}.json"), &about)?, "mass": about["mass"], "groups": about["groups"].as_array().map(Vec::len) })))
+        }))
+    }
+
+    /// Cloth has no type of its own that is known, so it is found by how it begins.
+    fn cloth(&self) -> Result<Vec<Value>> {
+        let mut files = self.files(&[], true);
+        files.retain(|file| file.1.first > 0 && file.1.size <= LARGEST);
+        Ok(self.each(&files, |file, contents, first| {
+            if !cloth::is_one(contents) { return Ok(None); }
+            // other files can begin like that
+            let Ok(cloth) = cloth::read(contents, first) else { return Ok(None) };
+            let path = self.path(file);
+            let name = path.rsplit('/').next().unwrap_or(&path);
+            let saved = self.save_json(&format!("{path}.json"), &cloth.json(&|hash| self.word(hash)))?;
+            let model = cloth.part(name).map(|part| self.save(&format!("{path}.glb"), &shapes::glb(name, vec![part])?)).transpose()?;
+            Ok(Some(json!({ "path": path, "file": saved, "model": model, "points": cloth.levels[0].points.len(), "worn": cloth.is_worn })))
+        }))
     }
 
     fn all_handling(&self) -> handling::All {
@@ -402,6 +639,17 @@ pub fn run(ctx: &Ctx, options: &Options) -> Result<()> {
         What::Vehicles => job.vehicles(),
         What::Weapons => job.weapons(),
         What::Wardrobe => job.wardrobe(),
+        What::World => job.survey(survey::WORLD),
+        What::Lists => job.survey(survey::LISTS),
+        What::Sounds => job.sounds(),
+        What::Dialogue => job.dialogue(),
+        What::Fonts => job.fonts(),
+        What::Subtitles => job.subtitles(),
+        What::Users => job.users(),
+        What::Weather => job.weather(),
+        What::Models => job.models(),
+        What::Breaking => job.breaking(),
+        What::Cloth => job.cloth(),
         What::Textures => unreachable!("done above"),
     }?;
     job.tell(rows)
@@ -428,11 +676,11 @@ pub fn known_weapons(ctx: &Ctx, game: &Path, read: bool) -> Result<Option<Value>
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use nyxara_core::hash::{joaat_exact, name64};
     use nyxara_core::names::Names;
     use nyxara_core::testing::{archive, ctx, Folder};
-    use nyxara_formats::pso::making::{Making, Put::*};
+    use nyxara_engine::collect::*;
+    use nyxara_formats::pso::making::{item, Making, Put::*};
 
     const NAMES: &str = "movies/intro.bk2\ndata/handling\ndata/lines\ndata/world\nbroken\n";
 
@@ -503,10 +751,116 @@ mod tests {
         assert!(folder.0.join("Heights/world_lowest_16bit.png").is_file());
 
         // the game has none of these, and nothing is written then
-        for what in [What::Paths, What::Handling, What::Vehicles, What::Weapons, What::Wardrobe] {
+        for what in [What::Paths, What::Handling, What::Vehicles, What::Weapons, What::Wardrobe, What::World, What::Lists, What::Sounds, What::Dialogue, What::Fonts, What::Subtitles, What::Users, What::Weather, What::Models, What::Breaking, What::Cloth] {
             assert!(collected(&folder, &ctx, what).is_empty(), "{what:?}");
             assert!(!std::fs::read_dir(folder.0.join(format!("{what:?}"))).is_ok_and(|mut files| files.next().is_some()), "{what:?}");
         }
+    }
+
+    #[test]
+    fn a_file_for_each_sort_of_thing() {
+        let (folder, ctx) = game();
+        let point = |x: f32| [Float(x), Float(2.0), Float(3.0), Word(0), Float(90.0), Float(1.0), Word(0), Word(0)];
+        let members = [(joaat_exact("vPos"), 0, 49, 0, 0), (joaat_exact("Direction"), 16, 33, 0, 0), (joaat_exact("fCoverHeight"), 20, 33, 0, 0)];
+        let cover = Making::default().class(0x0BCB_00E4, 32, &members).block(0x0BCB_00E4, &[point(9.0), point(1.0)].concat()).file(1);
+        folder.file("game/more.rpf", &archive(&ctx, &[("data/world", &cover)]));
+        let found = collected(&folder, &ctx, What::World);
+        assert_eq!((found.len(), &found[0]["path"], &found[0]["things"], &found[0]["model"]), (1, &json!("cover"), &json!(2), &json!("cover.glb")));
+        let saved: Value = serde_json::from_slice(&std::fs::read(folder.0.join("World/cover.json")).unwrap()).unwrap();
+        assert_eq!((&saved[0]["vPos"], &saved[1]["file"]), (&json!([1.0, 2.0, 3.0]), &json!("more.rpf/data/world")));
+        assert!(std::fs::read(folder.0.join("World/cover.glb")).unwrap().starts_with(b"glTF"));
+    }
+
+    #[test]
+    fn who_says_which_line() {
+        let (folder, ctx) = game();
+        // a line with its take and one text, whose label and cue are texts in the third block
+        let (line, words) = (joaat("CLine"), joaat("CWords"));
+        let made = Making::default().class(line, 24, &[(joaat_exact("Variation"), 0, 21, 0, 0), (0x53C6_B42D, 8, 82, 2, 0), item(5, words)])
+            .class(words, 16, &[(0x66FB_3A21, 0, 66, 0, 0), (joaat_exact("Context"), 8, 66, 0, 0)])
+            .block(line, &[Word(2), Word(0), Link(2, 0), Short(1), Short(1), Word(0)]).block(words, &[Link(3, 0), Link(3, 8)]).block(0x10, &[Raw(b"TALK_01\0CUE_AB\0\0".to_vec())]).file(1);
+        folder.file("game/talk.rpf", &archive(&ctx, &[("data/world", &made)]));
+        let found = collected(&folder, &ctx, What::Dialogue);
+        assert_eq!((found.len(), &found[0]["label"], &found[0]["sound"], &found[0]["speaker"], &found[0]["from"]), (1, &json!("TALK_01"), &json!("CUE_AB_02"), &Value::Null, &json!("talk.rpf/data/world")));
+        let saved: Value = serde_json::from_slice(&std::fs::read(folder.0.join("Dialogue/dialogue.json")).unwrap()).unwrap();
+        assert_eq!(saved.as_array().unwrap().len(), 1);
+    }
+
+    /// `convert` knows a file by its first bytes, whatever its name.
+    #[test]
+    fn files_become_what_programs_open() {
+        use nyxara_formats::convert;
+        let (folder, ctx) = game();
+        let presets = b"SPS1\x01\0\0\0\x051a/b\0\x07normal\0\x03";
+        let film = rbf::apply("<rbf version=\"1\"><CMovieSubtitleContainer><pCutsceneEventArgsList><Item><cName>LINE</cName><fSubtitleDuration value=\"float:2.0\"/></Item></pCutsceneEventArgsList><pCutsceneEventList><Item><fTime value=\"float:1.0\"/><iEventArgsIndex value=\"int:0\"/></Item></pCutsceneEventList></CMovieSubtitleContainer></rbf>").unwrap();
+        let file = folder.file("game/forms.rpf", &archive(&ctx, &[("a/presets", presets), ("a/film", &film)]));
+        let out = folder.0.join("forms");
+        // to change them, only the one that goes back
+        for (editable, right) in [(false, &["srt", "xml", "json"][..]), (true, &["xml"])] {
+            let out = out.join(editable.to_string());
+            convert::run(&ctx, &convert::Options { path: file.to_string_lossy().into_owned(), out: out.clone(), recursive: false, dds: false, obj: false, editable, join: Vec::new(), skeleton: None, worn: 0 }).unwrap();
+            let mut made: Vec<String> = nyxara_core::context::files_in(&out, true).unwrap().iter().map(|file| file.file_name().unwrap().to_string_lossy().into_owned()).collect();
+            made.sort();
+            assert_eq!(made.iter().map(|name| name.rsplit('.').next().unwrap()).collect::<Vec<_>>(), right, "{made:?}");
+        }
+    }
+
+    #[test]
+    fn subtitles_say_what_the_texts_have() {
+        let (folder, ctx) = game();
+        let table = rbf::apply("<rbf version=\"1\"><CMovieSubtitleContainer><TextBlockName>CLIP</TextBlockName><pCutsceneEventArgsList><Item><cName>LINE_01</cName><fSubtitleDuration value=\"float:2.0\"/></Item></pCutsceneEventArgsList><pCutsceneEventList><Item><fTime value=\"float:1.0\"/><iEventArgsIndex value=\"int:0\"/></Item></pCutsceneEventList></CMovieSubtitleContainer></rbf>").unwrap();
+        folder.file("game/films.rpf", &archive(&ctx, &[("data/lines", &table)]));
+        let found = collected(&folder, &ctx, What::Subtitles);
+        assert_eq!((found.len(), &found[0]["lines"], &found[0]["known"]), (1, &json!(1), &json!(0)));
+        assert!(std::fs::read_to_string(folder.0.join("Subtitles").join(found[0]["file"].as_str().unwrap())).unwrap().contains("00:00:01,000 --> 00:00:03,000\nLINE_01"));
+    }
+
+    #[test]
+    fn sound_data_as_json() {
+        let (folder, ctx) = game();
+        // one curve called "sport", in a file with two empty lists behind its data
+        let mut file: Vec<u8> = [25u32, 6, 0x045A_88EA].iter().flat_map(|number| number.to_le_bytes()).collect();
+        file.extend([4, 0]);
+        file.extend([4u32, 4, 1, joaat("sport"), 4].iter().flat_map(|number| number.to_le_bytes()));
+        folder.file("game/audio.rpf", &archive(&ctx, &[("data/curves", &file)]));
+        let found = collected(&folder, &ctx, What::Sounds);
+        assert_eq!((found.len(), &found[0]["sort"], &found[0]["things"]), (1, &json!("curves"), &json!(1)));
+        let made: Value = serde_json::from_slice(&std::fs::read(folder.0.join("Sounds").join(found[0]["file"].as_str().unwrap())).unwrap()).unwrap();
+        assert_eq!((&made["objects"][0]["class"], &made["objects"][0]["size"]), (&json!(4), &json!(2)));
+    }
+
+    #[test]
+    fn weather_and_light() {
+        let (folder, ctx) = game();
+        let clear = b"<timecycle_keyframe_data><cycle name=\"CLEAR\"><region name=\"GLOBAL\"><fog>1 2</fog></region></cycle></timecycle_keyframe_data>";
+        let hours = b"<time_data><sample hour=\"0\" /><sample hour=\"12\" /></time_data>";
+        let changes = b"<timecycle_modifier_data><modifier name=\"tunnel\"><fog>0 1</fog></modifier></timecycle_modifier_data>";
+        folder.file("game/sky.rpf", &archive(&ctx, &[("a/clear", clear), ("a/again", clear), ("a/time", hours), ("a/changes", changes)]));
+        let found = collected(&folder, &ctx, What::Weather);
+        assert_eq!(found.iter().map(|row| row["file"].as_str().unwrap()).collect::<Vec<_>>(), ["weathers/CLEAR.json", "weathers/CLEAR (2).json", "changes.json", "hours.json"]);
+        let saved = |name: &str| -> Value { serde_json::from_slice(&std::fs::read(folder.0.join("Weather").join(name)).unwrap()).unwrap() };
+        assert_eq!((&saved("weathers/CLEAR.json")["hours"], &saved("changes.json")[0]["name"]), (&json!([0.0, 12.0]), &json!("tunnel")));
+    }
+
+    #[test]
+    fn what_only_resources_have() {
+        use nyxara_core::testing::plain_archive;
+        let (folder, other) = game();
+        let mut ctx = Ctx::new(nyxara_core::exe::Exe::with_exts(&["rpf", "zft", "ztyp"]));
+        ctx.names = Names::load(Some(folder.file("more.txt", b"props/lamp\nmaps/types\n"))).unwrap();
+        ctx.program = other.program;
+        let (lamp, flag) = (breaking::making::lamp(), cloth::making::flag());
+        let (types, first) = sizes::making::types(joaat("lamp"), None);
+        folder.file("game/things.rpf", &plain_archive(vec![("props/lamp", Some(1), lamp.clone(), lamp.len() as u64), ("maps/types", Some(2), types, first), ("flag", Some(9), flag.clone(), flag.len() as u64)]));
+        let broken = collected(&folder, &ctx, What::Breaking);
+        assert_eq!((broken.len(), &broken[0]["mass"], &broken[0]["groups"], &broken[0]["file"]), (1, &json!(50.0), &json!(2), &json!("things.rpf/props/lamp.zft.json")));
+        let cloth = collected(&folder, &ctx, What::Cloth);
+        assert_eq!((cloth.len(), &cloth[0]["points"]), (1, &json!(4)));
+        assert!(std::fs::read(folder.0.join("Cloth").join(cloth[0]["model"].as_str().unwrap())).unwrap().starts_with(b"glTF"));
+        assert_eq!(collected(&folder, &ctx, What::Models).len(), 1);
+        let models: Value = serde_json::from_slice(&std::fs::read(folder.0.join("Models/models.json")).unwrap()).unwrap();
+        assert_eq!(models[0]["name"], "lamp");
+        assert_eq!((&models[0]["file"], &models[0]["size"], &models[0]["from"]), (&json!("things.rpf/props/lamp.zft"), &json!([2.0, 4.0, 5.0]), &json!("things.rpf/maps/types.ztyp")));
     }
 
     #[test]

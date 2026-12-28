@@ -1,5 +1,8 @@
 //! Everything Nyxara does without a window: mods, profiles, the game's archives, and the shop.
 
+// Every file names Nyxara's own code by the name of its crate, here too.
+extern crate self as nyxara_manager;
+
 #[macro_use]
 pub mod util;
 

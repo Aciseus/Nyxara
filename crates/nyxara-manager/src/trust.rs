@@ -1,9 +1,9 @@
 //! A look at the files that a mod brings, without running any of them: does it reach for the internet or for passwords, is it packed?
 
-use crate::disk::{self, About};
-use crate::places::contains;
-use crate::util::{read_json, sha256_file, write_json};
-use anyhow::{anyhow, bail, Result};
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::disk::{self, About};
+use nyxara_manager::places::contains;
+use nyxara_manager::util::{read_json, sha256_file, write_json};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
@@ -50,7 +50,7 @@ impl HashRegistry {
             let all: HashMap<String, String> = serde_json::from_value(all.clone()).map_err(|_| anyhow!("Hash registry '{name}' must be an object of SHA-256 hashes"))?;
             all.into_iter().map(|(digest, note)| {
                 let digest = digest.to_lowercase();
-                if !crate::pattern!("^[0-9a-f]{64}$").is_match(&digest) {
+                if !nyxara_manager::pattern!("^[0-9a-f]{64}$").is_match(&digest) {
                     bail!("Invalid SHA-256 in {name} hash registry: '{digest}'");
                 }
                 Ok((digest, note))

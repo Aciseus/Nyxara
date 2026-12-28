@@ -1,10 +1,10 @@
 //! Every launcher finds the mods in Nyxara's own folder, and is as it was before when they go.
 
-use super::*;
-use crate::config::own_folder;
-use crate::handover::Way;
-use crate::places::{plugin_kind, Plugin};
-use crate::runners;
+use nyxara_manager::config::own_folder;
+use nyxara_manager::handover::Way;
+use nyxara_manager::places::{plugin_kind, Plugin};
+use nyxara_manager::runners;
+use nyxara_manager::tests::*;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
@@ -236,12 +236,12 @@ fn settings_changed_beside_the_launcher_count() {
         pc.on("fov", &[("fov.asi", PLAIN), ("fov.ini", b"a=1")]);
         pc.deploy();
         let (place, own) = (here.join("mods/fov.ini"), pc.own().join("mods/fov.ini"));
-        assert!(crate::windows::same_file(&place, &own));
+        assert!(nyxara_manager::windows::same_file(&place, &own));
         if copies {
             fs::remove_file(&place).unwrap();
             put(&place, "a=1");
             pc.mm.relink().unwrap();
-            assert!(!crate::windows::same_file(&place, &own), "a copy that is still the same stays");
+            assert!(!nyxara_manager::windows::same_file(&place, &own), "a copy that is still the same stays");
         }
         put(&place.with_file_name("new"), "a=2");        // the way most programs save
         fs::rename(place.with_file_name("new"), &place).unwrap();
@@ -310,7 +310,7 @@ fn mods_of_an_earlier_version_move_in() {
     }
     assert_eq!(read(own.join("mods/radio.ini")), "a=2");
     assert_eq!(names(&here.join("mods")), ["by hand.asi"], "what Nyxara does not know stays, and is still loaded");
-    assert!(crate::windows::same_file(&here.join("plugins/drift.asi"), &own.join("plugins/drift.asi")) && pc.pending() == 0);
+    assert!(nyxara_manager::windows::same_file(&here.join("plugins/drift.asi"), &own.join("plugins/drift.asi")) && pc.pending() == 0);
 }
 
 #[cfg(windows)]

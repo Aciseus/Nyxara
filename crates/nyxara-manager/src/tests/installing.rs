@@ -1,10 +1,10 @@
 //! Downloads are unpacked, checked and put into the library. Nothing in them can reach a place outside of it.
 
-use super::*;
-use crate::downloads::{file_name, save, Asset, Cancelled, Watch};
-use crate::ingestion::{ArchivePackage, NeedsChoice};
-use crate::trust::{assess_file, imports, HashRegistry, Verdict};
-use crate::util::sha256_file;
+use nyxara_manager::downloads::{file_name, save, Asset, Cancelled, Watch};
+use nyxara_manager::ingestion::{ArchivePackage, NeedsChoice};
+use nyxara_manager::tests::*;
+use nyxara_manager::trust::{assess_file, imports, HashRegistry, Verdict};
+use nyxara_manager::util::sha256_file;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
@@ -189,7 +189,7 @@ fn a_download_is_checked_before_it_counts() {
     assert!(save(&data[..], &file, file.size, &folder, &Watch { stopped: &|| true, ..watch }).unwrap_err().is::<Cancelled>());
     assert_eq!(names(&folder).len(), 0);
     for address in ["https://github.com.evil.example/x", "http://github.com/x", "file:///C:/x", "https://evil.example/github.com"] {
-        assert!(crate::downloads::fetch(&Asset { url: address.into(), ..file.clone() }, &folder, &Watch { progress: &|_, _, _| (), stopped: &|| false, limit: &|| 0.0 }).is_err(), "{address}");
+        assert!(nyxara_manager::downloads::fetch(&Asset { url: address.into(), ..file.clone() }, &folder, &Watch { progress: &|_, _, _| (), stopped: &|| false, limit: &|| 0.0 }).is_err(), "{address}");
     }
     assert!(!file_name("../../a.zip").contains('/') && file_name("...") == "mod.zip");
 }

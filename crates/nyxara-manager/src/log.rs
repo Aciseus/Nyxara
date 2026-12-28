@@ -1,6 +1,6 @@
 //! The log file of Nyxara, `logs/app.log`. A full one makes room: the last three are kept.
 
-use crate::{disk, util};
+use nyxara_manager::{disk, util};
 use parking_lot::Mutex;
 use std::fs::File;
 use std::io::Write;

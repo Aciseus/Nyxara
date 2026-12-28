@@ -1,8 +1,8 @@
 //! Copies of the user's own game program, so that a game update can be undone.
 
-use crate::disk;
-use crate::util::{self, read_json, sha256_file, write_json};
-use anyhow::{anyhow, bail, Result};
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::disk;
+use nyxara_manager::util::{self, read_json, sha256_file, write_json};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 

@@ -8,7 +8,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-anyhow.workspace = true
+nyxara-core.workspace = true
 clap.workspace = true
 flate2.workspace = true
 serde.workspace = true

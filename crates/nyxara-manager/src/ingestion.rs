@@ -3,19 +3,19 @@
 //! Paths that lead out of the folder, whole paths, links, alternate data streams, names that Windows keeps for devices and archives that
 //! grow without limit are all refused before anything reaches the library. What kind of archive it is, its first bytes say, not its name.
 
-use crate::adapters::Adapter;
-use crate::config::{Paths, Settings};
-use crate::disk::{self, About};
-use crate::downloads::is_repo;
-use crate::library::{guess_category, BESIDE_DLLS, CATEGORIES};
-use crate::manifest::{Manifest, Rule};
-use crate::places::{is_vise, part_of_vise};
-use crate::records::{Mod, ModFile};
-use crate::state::State;
-use crate::trust::{self, assess_file, HashRegistry, Verdict};
-use crate::util::{self, hash_file, safe_rel};
-use anyhow::{anyhow, bail, Result};
 use indexmap::IndexMap;
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::adapters::Adapter;
+use nyxara_manager::config::{Paths, Settings};
+use nyxara_manager::disk::{self, About};
+use nyxara_manager::downloads::is_repo;
+use nyxara_manager::library::{guess_category, BESIDE_DLLS, CATEGORIES};
+use nyxara_manager::manifest::{Manifest, Rule};
+use nyxara_manager::places::{is_vise, part_of_vise};
+use nyxara_manager::records::{Mod, ModFile};
+use nyxara_manager::state::State;
+use nyxara_manager::trust::{self, assess_file, HashRegistry, Verdict};
+use nyxara_manager::util::{self, hash_file, safe_rel};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
@@ -165,7 +165,7 @@ pub fn pack(folder: &Path, target: &Path) -> Result<()> {
     Ok(())
 }
 
-fn damaged(file: &Path) -> anyhow::Error {
+fn damaged(file: &Path) -> nyxara_core::error::Error {
     anyhow!("{} is damaged, or not an archive.", disk::name(file))
 }
 
@@ -456,7 +456,7 @@ pub fn open(ask: &Request, paths: &Paths, settings: &Settings, installed: &Index
     let mut about = match &manifest {
         Some(file) => {
             let data = disk::read(file)?;
-            serde_json::from_slice(data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&data)).map_err(anyhow::Error::from).and_then(|data| Manifest::read(&data, &other_name)).map_err(|error| anyhow!("mod.json invalid: {error}"))?
+            serde_json::from_slice(data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&data)).map_err(nyxara_core::error::Error::from).and_then(|data| Manifest::read(&data, &other_name)).map_err(|error| anyhow!("mod.json invalid: {error}"))?
         }
         None => Manifest::named(&Some(given("title")).filter(|title| !title.is_empty()).unwrap_or(other_name)),       // the mod's page knows its name
     };

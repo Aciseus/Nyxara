@@ -1,15 +1,15 @@
 //! The Tools tab of the RPF Manager: lists of the game for spreadsheets, natives and the scripts that call them, scripts as listings and
 //! pseudocode, models, textures, the insides of a resource, the things a map file places, and mods made of loose files.
 
-use super::{files::once, saving::saved, App, Kinds};
-use crate::archives::{free, is_loose, is_store, Item, MANIFEST};
-use crate::engine::{rows, Failed};
-use crate::gamefiles::save_list;
-use crate::util::{human_size, natural, read_json, safe_name, safe_rel, write_json};
-use crate::{disk, pictures, util};
-use anyhow::{anyhow, bail, Result};
 use image::imageops::FilterType;
 use indexmap::{IndexMap, IndexSet};
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::app::{files::once, saving::saved, App, Kinds};
+use nyxara_manager::archives::{free, is_loose, is_store, Item, MANIFEST};
+use nyxara_manager::engine::{rows, Failed};
+use nyxara_manager::gamefiles::save_list;
+use nyxara_manager::util::{human_size, natural, read_json, safe_name, safe_rel, write_json};
+use nyxara_manager::{disk, pictures, util};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -398,7 +398,7 @@ impl App {
         let Some(target) = self.host.save("Save the mod", &format!("{}.zip", safe_name(&name)), &[("Zip archive", &["zip"])]) else { return Ok(Value::Null) };
         self.manager.describe_archive_mod(&copy, &name, "1.0", &self.chosen("who"))?;
         let made = holder.join("out.zip");
-        crate::ingestion::pack(&copy, &made)?;
+        nyxara_manager::ingestion::pack(&copy, &made)?;
         disk::remove(&target)?;                          // the dialog has asked whether it may be replaced
         disk::shift(&made, &target)?;
         Ok(saved(&[target.clone()], target.parent().unwrap_or(&target)))
@@ -420,7 +420,7 @@ fn archives_of(places: &[String]) -> (Vec<(String, usize)>, Vec<(String, usize)>
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_manager::app::tools::*;
 
     #[test]
     fn files_are_counted_by_archive() {

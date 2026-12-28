@@ -1,8 +1,8 @@
 //! Folders, settings that are kept, finding the game and telling its versions apart.
 
-use crate::util::{env_path, read_json, sha256_file, write_json};
-use crate::{disk, windows};
-use anyhow::Result;
+use nyxara_core::error::Result;
+use nyxara_manager::util::{env_path, read_json, sha256_file, write_json};
+use nyxara_manager::{disk, windows};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -38,7 +38,7 @@ pub fn data_dir() -> PathBuf {
     if is_portable() {
         return program_dir().join("NyxaraData");
     }
-    moved_here(env_path("APPDATA").unwrap_or_else(|| crate::util::home().join(".local/share")).join("Nyxara"))
+    moved_here(env_path("APPDATA").unwrap_or_else(|| nyxara_manager::util::home().join(".local/share")).join("Nyxara"))
 }
 
 /// Where the mods that are in use are, in folders called mods, scripts and plugins: %LOCALAPPDATA%/Nyxara. Every launcher is pointed
@@ -303,7 +303,7 @@ fn steam_libraries() -> Vec<PathBuf> {
     let mut found = Vec::new();
     for root in windows::steam_folders() {
         if let Ok(text) = disk::read_text(root.join("steamapps/libraryfolders.vdf")) {
-            found.extend(crate::pattern!(r#""path"\s+"([^"]+)""#).captures_iter(&text).map(|one| PathBuf::from(one[1].replace(r"\\", r"\"))));
+            found.extend(nyxara_manager::pattern!(r#""path"\s+"([^"]+)""#).captures_iter(&text).map(|one| PathBuf::from(one[1].replace(r"\\", r"\"))));
         }
         found.insert(0, root);
     }
@@ -322,7 +322,7 @@ pub fn candidate_game_dirs(names: &[String]) -> Vec<PathBuf> {
     let manifests = env_path("ProgramData").unwrap_or_else(|| "C:/ProgramData".into()).join("Epic/EpicGamesLauncher/Data/Manifests");
     for item in disk::list(manifests).unwrap_or_default().iter().filter(|path| disk::ending(path) == ".item") {
         let Some(data) = read_json::<Value>(item) else { continue };
-        let (shown, place) = (crate::util::text(&data, "DisplayName").to_lowercase(), Path::new(crate::util::text(&data, "InstallLocation")));
+        let (shown, place) = (nyxara_manager::util::text(&data, "DisplayName").to_lowercase(), Path::new(nyxara_manager::util::text(&data, "InstallLocation")));
         if let (true, Some(parent)) = (names.iter().any(|name| shown.contains(&name.to_lowercase())), place.parent()) {
             bases.push(parent.to_path_buf());
             names.push(disk::name(place));

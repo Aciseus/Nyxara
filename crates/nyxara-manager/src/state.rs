@@ -3,10 +3,10 @@
 //! The journal is written ahead: an entry is stored as `pending` before a file is touched, so what was interrupted by a crash or a
 //! power cut can always be undone.
 
-use crate::records::Mod;
-use crate::util;
-use anyhow::Result;
 use indexmap::IndexMap;
+use nyxara_core::error::Result;
+use nyxara_manager::records::Mod;
+use nyxara_manager::util;
 use parking_lot::ReentrantMutex;
 use rusqlite::{params, Connection, OptionalExtension, Params, Row};
 use serde::de::DeserializeOwned;
@@ -51,7 +51,7 @@ pub struct Known {
 pub struct State(ReentrantMutex<Connection>);
 
 /// Whether something failed because the file that lists the mods cannot be read as one.
-pub fn is_damaged(error: &anyhow::Error) -> bool {
+pub fn is_damaged(error: &nyxara_core::error::Error) -> bool {
     error.chain().any(|one| one.is::<rusqlite::Error>())
 }
 

@@ -1,10 +1,10 @@
 //! Pictures made smaller, for covers, profile pictures and previews.
 
-use crate::disk::{self, About};
-use crate::util::{self, token};
-use anyhow::{anyhow, Result};
 use image::imageops::FilterType;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
+use nyxara_core::error::{anyhow, Result};
+use nyxara_manager::disk::{self, About};
+use nyxara_manager::util::{self, token};
 use std::io::Cursor;
 use std::path::Path;
 
@@ -54,7 +54,7 @@ pub fn save(picture: &DynamicImage, target: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_manager::pictures::*;
 
     #[test]
     fn pictures_fit_and_keep_their_shape() {

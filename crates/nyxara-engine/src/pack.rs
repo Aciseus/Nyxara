@@ -13,11 +13,11 @@
 //!
 //! A new archive is written next to its place and read again before it gets there.
 
-use crate::mods::{self, about::About};
-use anyhow::{bail, ensure, Context, Result};
+use nyxara_core::error::{bail, ensure, Context, Result};
 use nyxara_core::platform::Platform;
 use nyxara_core::rpf::{Archive, Entry, Source, MAGIC};
 use nyxara_core::{verify, write, Ctx};
+use nyxara_engine::mods::{self, about::About};
 use nyxara_formats::{awc, back, model, patch, pso, rbf, texttable, texture, ttpf};
 use serde_json::json;
 use std::collections::BTreeMap;

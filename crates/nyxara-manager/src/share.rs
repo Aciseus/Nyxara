@@ -1,12 +1,12 @@
 //! A profile as a short text that can be sent to a friend: the names, versions and pages of its mods, never the files.
 
-use crate::library::repo_of;
-use crate::manager::Mods;
-use crate::profiles::Entry;
-use crate::util::cut;
-use anyhow::{anyhow, Result};
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD};
 use flate2::{read::ZlibDecoder, write::ZlibEncoder, Compression};
+use nyxara_core::error::{anyhow, Result};
+use nyxara_manager::library::repo_of;
+use nyxara_manager::manager::Mods;
+use nyxara_manager::profiles::Entry;
+use nyxara_manager::util::cut;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 
@@ -72,8 +72,8 @@ fn unpack(code: &str) -> Option<Pack> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::records::Mod;
+    use nyxara_manager::records::Mod;
+    use nyxara_manager::share::*;
 
     #[test]
     fn a_code_comes_back_as_it_was() {
@@ -87,7 +87,7 @@ mod tests {
 
     #[test]
     fn codes_of_the_version_before_are_read() {
-        // made by Nyxara 1.0.3
+        // made by the version in Python
         let pack = read("NYX-eNqrVspTslJyK81T0lHKVbKKjlZKTiwCsp3BpKGekZKOoY5SRklJQbGVvn56SaKZbm5-SrFecn6ufoU-RG1xfm5qfl4qmBcbq6OUBDTRN1WpFgC6mBsK").unwrap();
         assert_eq!((pack.name.as_str(), pack.by.as_str()), ("Fun", "Me"));
         assert_eq!(pack.mods, [Wanted { id: "car".into(), name: "Car".into(), version: "1.2".into(), on: true, url: "https://gta6-mods.com/x/car".into(), repo: "someone/car".into() }]);

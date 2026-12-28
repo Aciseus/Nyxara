@@ -7,6 +7,9 @@
 //! Nyxara runs it in a process of its own (`nyxara --engine …`), once for each task, so that a task can be stopped and a broken file
 //! cannot take the window down.
 
+// Every file names Nyxara's own code by the name of its crate, here too.
+extern crate self as nyxara_engine;
+
 mod collect;
 mod commands;
 mod edit;

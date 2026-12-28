@@ -1,18 +1,18 @@
 //! Is a mod really where the game can use it? Looks at the files on the disk, not at what Nyxara meant to do.
 
-use crate::config::own_folder;
-use crate::deployer::{outside, unmarked, Action, HELD, MODS, PROGRAM, VISE};
-use crate::found::LOADER;
-use crate::handover::vodka_settings;
-use crate::library::{is_hook, other_package, sits_beside, PROXY_DLLS};
-use crate::manager::Manager;
-use crate::places::{needs_vise, plugin_kind, Plugin};
-use crate::state::Entry;
-use crate::trust::needed_dlls;
-use crate::util::file_hash;
-use crate::{disk, runners, windows};
-use anyhow::Result;
 use indexmap::IndexMap;
+use nyxara_core::error::Result;
+use nyxara_manager::config::own_folder;
+use nyxara_manager::deployer::{outside, unmarked, Action, HELD, MODS, PROGRAM, VISE};
+use nyxara_manager::found::LOADER;
+use nyxara_manager::handover::vodka_settings;
+use nyxara_manager::library::{is_hook, other_package, sits_beside, PROXY_DLLS};
+use nyxara_manager::manager::Manager;
+use nyxara_manager::places::{needs_vise, plugin_kind, Plugin};
+use nyxara_manager::state::Entry;
+use nyxara_manager::trust::needed_dlls;
+use nyxara_manager::util::file_hash;
+use nyxara_manager::{disk, runners, windows};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 

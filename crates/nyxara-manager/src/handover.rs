@@ -10,14 +10,14 @@
 //! Whatever cannot be set gets links too, such as VODKA while its launcher is open. A file that is already in such a place is kept under
 //! another name and comes back when the link goes.
 
-use crate::config::{own_folder, Settings};
-use crate::deployer::{InUse, ASIDE};
-use crate::found::LOADER;
-use crate::manager::Manager;
-use crate::util::{self, env_path, file_hash, norm, read_json, same_path, sha256_file, write_json};
-use crate::{disk, runners, windows};
-use anyhow::Result;
 use indexmap::IndexMap;
+use nyxara_core::error::Result;
+use nyxara_manager::config::{own_folder, Settings};
+use nyxara_manager::deployer::{InUse, ASIDE};
+use nyxara_manager::found::LOADER;
+use nyxara_manager::manager::Manager;
+use nyxara_manager::util::{self, env_path, file_hash, norm, read_json, same_path, sha256_file, write_json};
+use nyxara_manager::{disk, runners, windows};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -181,7 +181,7 @@ impl Manager {
         let mut noted: IndexMap<String, String> = self.state.note(LINKS).unwrap_or_default();
         let now: HashMap<String, &PathBuf> = wanted.iter().map(|(place, file)| (norm(place), file)).collect();
         let mut waiting = Vec::new();
-        let busy = |error: &anyhow::Error| error.is::<InUse>() || disk::cause(error).is_some();
+        let busy = |error: &nyxara_core::error::Error| error.is::<InUse>() || disk::cause(error).is_some();
         for (name, mut digest) in noted.clone() {
             let place = Path::new(&name);
             match self.check_link(place, now.get(&norm(place)).copied(), &mut digest) {

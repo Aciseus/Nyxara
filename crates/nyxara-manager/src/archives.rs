@@ -3,17 +3,17 @@
 //! The format is the engine's matter (`engine`). It reads the keys from the user's own game file each time, and keeps none. The game's
 //! archives are only ever read: a changed archive is a new file in the mods folder.
 
-use crate::args;
-use crate::config::resource_dir;
-use crate::disk::{self, About};
-use crate::downloads::{self, Cancelled};
-use crate::engine::{rows, Desk, Failed, Watch};
-use crate::found::LOADER;
-use crate::ingestion;
-use crate::manager::Manager;
-use crate::util::{self, natural, read_json, safe_rel, sha256_file, thousands, write_json};
-use anyhow::{anyhow, bail, Result};
 use indexmap::IndexMap;
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::args;
+use nyxara_manager::config::resource_dir;
+use nyxara_manager::disk::{self, About};
+use nyxara_manager::downloads::{self, Cancelled};
+use nyxara_manager::engine::{rows, Desk, Failed, Watch};
+use nyxara_manager::found::LOADER;
+use nyxara_manager::ingestion;
+use nyxara_manager::manager::Manager;
+use nyxara_manager::util::{self, natural, read_json, safe_rel, sha256_file, thousands, write_json};
 use parking_lot::Mutex;
 use serde::Serialize;
 use serde_json::Value;
@@ -427,10 +427,10 @@ impl Manager {
     }
 
     /// Write the readable form of one file below `target`, at its path in the game. Empty when there is none.
-    fn convert(&self, path: &str, target: &Path, worn: u32) -> Result<Vec<PathBuf>> {
+    fn convert(&self, path: &str, target: &Path, how: &[&str]) -> Result<Vec<PathBuf>> {
         let holder = disk::Box::new(&self.paths.tmp(), "tmp")?;
         let mut arguments = args!["convert", path, "-o", &*holder];
-        if worn > 0 { arguments.extend(args!["--worn", worn.to_string()]); }
+        arguments.extend(how.iter().map(std::ffi::OsString::from));
         self.run_task(arguments)?;
         // the engine names the outermost archive only, so the folder it lies in is added here
         let target = target.join(split_at_archive(path).0);
@@ -460,7 +460,7 @@ impl Manager {
             old.sort_by_cached_key(|place| disk::about(place).map_or(0, |about| disk::changed(&about)));
             for place in &old[..old.len().saturating_sub(4)] { let _ = disk::remove_tree(place); }
             // without a readable form it can still be shown as it is
-            made = self.convert(&item.path, &disk::Box::new(&shelf, "view")?.keep(), 0).unwrap_or_default();
+            made = self.convert(&item.path, &disk::Box::new(&shelf, "view")?.keep(), &[]).unwrap_or_default();
         }
         for (kind, endings) in [("pictures", &PICTURES[..]), ("sound", &SOUNDS), ("text", &TEXTS), ("model", &[".glb"])] {
             let files: Vec<PathBuf> = made.iter().filter(|file| endings.contains(&disk::ending(file).as_str())).cloned().collect();
@@ -525,7 +525,12 @@ impl Manager {
     /// Save a readable copy of a file below a folder outside the game, or the file as it is when there is none. `worn`: of a weapon, in
     /// percent.
     pub fn export_file(&self, path: &str, target: &Path, worn: u32) -> Result<Vec<PathBuf>> {
-        let made = self.convert(path, target, worn)?;
+        self.exported(path, target, &["--worn", &worn.to_string()])
+    }
+
+    /// The forms of a file that `how` asks for, or the file itself if it has none.
+    fn exported(&self, path: &str, target: &Path, how: &[&str]) -> Result<Vec<PathBuf>> {
+        let made = self.convert(path, target, how)?;
         if !made.is_empty() {
             return Ok(made);
         }
@@ -545,7 +550,7 @@ impl Manager {
             bail!("This file is not in an archive. To change it, make a mod that holds your own version of it.");
         }
         let (work, mut notes) = (&self.archives.work, self.archives.notes());
-        let made = self.export_file(&item.path, work, 0)?;
+        let made = self.exported(&item.path, work, &["--editable"])?;
         for file in &made { notes.insert(disk::below(file, work), sha256_file(file)?); }
         write_json(&self.archives.notes, &notes)?;
         Ok(if let [one] = &made[..] { one.clone() } else { made[0].parent().unwrap_or(work).into() })
@@ -718,7 +723,7 @@ pub fn counted<'a>(names: impl IntoIterator<Item = &'a str>) -> HashMap<&'a str,
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_manager::archives::*;
 
     #[test]
     fn a_name_from_the_list_is_known_in_every_form() {

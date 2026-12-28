@@ -1,12 +1,12 @@
 //! The folders that Nyxara works with: the game, the launcher, the mods folder and VISE.
 
-use super::{App, Kinds};
-use crate::config::{detect_game_dir, has_game, own_folder, storefront, GAME_EXE};
-use crate::finder::{self, Found};
-use crate::places::VISE_CORE;
-use crate::util::{norm, same_path};
-use crate::{disk, runners};
-use anyhow::{bail, Result};
+use nyxara_core::error::{bail, Result};
+use nyxara_manager::app::{App, Kinds};
+use nyxara_manager::config::{detect_game_dir, has_game, own_folder, storefront, GAME_EXE};
+use nyxara_manager::finder::{self, Found};
+use nyxara_manager::places::VISE_CORE;
+use nyxara_manager::util::{norm, same_path};
+use nyxara_manager::{disk, runners};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -56,7 +56,7 @@ fn tags(folder: &Path, kind: &str) -> Vec<(String, &'static str)> {
             if hooked { tags.push(("ViceHook".into(), "ok")); }
             if own { tags.push(("Nyxara's folder".into(), "ok")); } else if called_mods { tags.push(("Launcher mods folder".into(), "dim")); }
             let plugins = names.iter().filter(|name| name.ends_with(".asi")).count();
-            if plugins > 0 { tags.push((super::several(plugins, "plugin"), "dim")); }
+            if plugins > 0 { tags.push((nyxara_manager::app::several(plugins, "plugin"), "dim")); }
             if !hooked && !own { tags.push(("No ViceHook".into(), "warn")); }       // in Nyxara's own folder each mod says what it needs
         }
     }

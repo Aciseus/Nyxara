@@ -3,12 +3,12 @@
 //! Nyxara reads sitemaps and single mod pages, and only where the site's robots.txt allows it. Names, pictures and descriptions are
 //! shown exactly as the mod's own page gives them. A mod found on several sites is shown once, with every site that has it.
 
-use crate::html::{self, plain, Page};
-use crate::net::{self, Ask, Url};
-use crate::util::{self, cut, read_json, write_json};
-use crate::disk;
-use anyhow::{anyhow, bail, Result};
 use indexmap::IndexMap;
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::disk;
+use nyxara_manager::html::{self, plain, Page};
+use nyxara_manager::net::{self, Ask, Url};
+use nyxara_manager::util::{self, cut, read_json, write_json};
 use parking_lot::{Condvar, Mutex};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

@@ -1,13 +1,13 @@
 //! Load order, dependencies, versions, loaders, and files that several mods bring. Nothing in here touches a file.
 
-use crate::config::{Build, Settings};
-use crate::ingestion::DEPLOYABLE;
-use crate::library::is_hook;
-use crate::manifest::satisfies;
-use crate::profiles::Entry;
-use crate::records::Mod;
-use anyhow::{bail, Result};
 use indexmap::IndexMap;
+use nyxara_core::error::{bail, Result};
+use nyxara_manager::config::{Build, Settings};
+use nyxara_manager::ingestion::DEPLOYABLE;
+use nyxara_manager::library::is_hook;
+use nyxara_manager::manifest::satisfies;
+use nyxara_manager::profiles::Entry;
+use nyxara_manager::records::Mod;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

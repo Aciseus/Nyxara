@@ -1,21 +1,21 @@
 //! The RPF Manager: the game's own files and archives, their lists, and the mod that is made of them.
 
-use super::{App, ANY_FILE};
-use crate::archives::{is_loose, is_store, Item, PREVIEW_LIMIT};
-use crate::downloads::Cancelled;
-use crate::gamefiles::{has_list, save_list, type_name, without_detail};
-use crate::util::{human_size, natural, thousands};
-use crate::{disk, pictures};
-use anyhow::{anyhow, bail, Result};
 use indexmap::IndexMap;
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::app::{App, ANY_FILE};
+use nyxara_manager::archives::{is_loose, is_store, Item, PREVIEW_LIMIT};
+use nyxara_manager::downloads::Cancelled;
+use nyxara_manager::gamefiles::{has_list, save_list, type_name, without_detail};
+use nyxara_manager::util::{human_size, natural, thousands};
+use nyxara_manager::{disk, pictures};
 use parking_lot::Mutex;
 use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// Rows that are sent at once; more follow on request.
@@ -175,7 +175,7 @@ impl App {
             map(false)?;
         }
         // what is inside the files has names too; everything can be looked at without them
-        if super::collecting::words_outdated(&mm.archives.names, &mm.game_version()) {
+        if nyxara_manager::app::collecting::words_outdated(&mm.archives.names, &mm.game_version()) {
             *stage.lock() = "names";
             match mm.build_words(&tell, &stopped) {
                 Err(error) if !error.is::<Cancelled>() => mm.warn(&format!("The names inside the game's files could not be looked for: {error}")),
@@ -252,7 +252,7 @@ impl App {
                 item.parts = sorted[from..].iter().take_while(|other| other.starts_with(&start)).count();
             }
         }
-        let mut groups: Vec<(String, usize)> = crate::archives::counted(rows.iter().map(|item| item.group.as_str())).into_iter().map(|(name, count)| (name.to_string(), count)).collect();
+        let mut groups: Vec<(String, usize)> = nyxara_manager::archives::counted(rows.iter().map(|item| item.group.as_str())).into_iter().map(|(name, count)| (name.to_string(), count)).collect();
         groups.sort_by_cached_key(|(name, _)| natural(name));
         let listing = Arc::new(Listing { rows, groups });
         self.files.listed.lock().insert(key.into(), listing.clone());
@@ -468,7 +468,7 @@ impl App {
 
 /// Each file of the game once. A mod in the game folder may carry a copy of a whole archive: those are left out.
 pub(super) fn once(mut rows: Vec<Item>) -> Vec<Item> {
-    rows.retain(|item| crate::gamefiles::from_the_game(&item.path));
+    rows.retain(|item| nyxara_manager::gamefiles::from_the_game(&item.path));
     let mut order: Vec<usize> = (0..rows.len()).collect();
     order.sort_by_key(|&at| rows[at].path.len());
     let mut seen = HashSet::new();

@@ -1,12 +1,12 @@
 //! Pictures and pieces of the game that the page loads by an address of their own: `live/…`, `cover/…`, `pic/…`, `face/…`, `view/…`,
 //! `art/…`. Everything in an address is checked, and nothing outside these few places is ever given.
 
-use super::{files::MODELS, App};
-use crate::config::{program_dir, resource_dir};
-use crate::disk;
-use crate::util::safe_rel;
-use crate::world::TABLES;
-use anyhow::{anyhow, bail, Result};
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::app::{files::MODELS, App};
+use nyxara_manager::config::{program_dir, resource_dir};
+use nyxara_manager::disk;
+use nyxara_manager::util::safe_rel;
+use nyxara_manager::world::TABLES;
 use percent_encoding::percent_decode_str;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -93,7 +93,7 @@ impl App {
             // live/built/<percent>/<1: no other parts>/<slot=part,…>/<path>: a weapon with chosen parts
             "built" if parts.len() > 3 => {
                 let [worn, only, chosen, path] = rest.splitn(4, '/').collect::<Vec<_>>().try_into().map_err(|_| anyhow!("There is nothing here."))?;
-                (ask("glb", json!({"path": self.model(path)?, "worn": number::<u64>(Some(&worn))?.min(100), "only": only == "1", "parts": super::collecting::fitted(chosen)?}))?, GLB)
+                (ask("glb", json!({"path": self.model(path)?, "worn": number::<u64>(Some(&worn))?.min(100), "only": only == "1", "parts": nyxara_manager::app::collecting::fitted(chosen)?}))?, GLB)
             }
             "sound" => {
                 let data = ask("sound", json!({"path": self.item(later)?.path, "at": number::<u64>(Some(&first))?}))?;

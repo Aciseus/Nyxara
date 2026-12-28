@@ -1,10 +1,10 @@
 //! Profiles: which mods are on, and in which order they load. Each is a file in `profiles`.
 
-use crate::records::Mod;
-use crate::util::{read_json, write_json};
-use crate::disk;
-use anyhow::{anyhow, bail, Result};
 use indexmap::IndexMap;
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::disk;
+use nyxara_manager::records::Mod;
+use nyxara_manager::util::{read_json, write_json};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;

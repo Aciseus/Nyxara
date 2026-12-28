@@ -1,6 +1,6 @@
 //! The list of mods is what lies in the mods folder, also when files are put there or taken out by hand.
 
-use super::*;
+use nyxara_manager::tests::*;
 
 /// The smallest file that counts as a plugin, with a version in it.
 fn plugin(version: Option<[u16; 4]>) -> Vec<u8> {

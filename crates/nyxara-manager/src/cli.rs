@@ -1,18 +1,18 @@
 //! Nyxara from the command line: everything about mods that the window can do, for scripts.
 
-use crate::ingestion::Request;
-use crate::manager::Manager;
-use crate::profiles::Profile;
-use crate::records::Mod;
-use crate::resolver::{Issue, Level};
-use crate::config;
-use anyhow::{anyhow, Result};
 use clap::{Parser, Subcommand};
+use nyxara_core::error::{anyhow, Result};
+use nyxara_manager::config;
+use nyxara_manager::ingestion::Request;
+use nyxara_manager::manager::Manager;
+use nyxara_manager::profiles::Profile;
+use nyxara_manager::records::Mod;
+use nyxara_manager::resolver::{Issue, Level};
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::sync::mpsc::channel;
 use std::sync::Arc;
+use std::sync::mpsc::channel;
 
 /// Nyxara, the mod manager for GTA VI on the PC. Without a command it opens its window.
 #[derive(Parser)]
@@ -137,7 +137,7 @@ fn as_before(now: &Value, text: &str) -> Result<Value> {
     })
 }
 
-fn listed(profile: &Profile, mods: &crate::manager::Mods) {
+fn listed(profile: &Profile, mods: &nyxara_manager::manager::Mods) {
     for (number, entry) in profile.mods.iter().enumerate() {
         let Some(one) = mods.get(&entry.id) else { continue };
         let Mod { name, version, files, .. } = one;
@@ -243,7 +243,7 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_manager::cli::*;
 
     #[test]
     fn a_setting_keeps_its_form() {

@@ -1,13 +1,13 @@
 //! Kinds of mods, loaders in the game folder, and new versions of installed mods.
 
-use crate::catalog::{is_project_of, FOUNDATIONS};
-use crate::downloads::{self, Release};
-use crate::manifest::cmp_version;
-use crate::places::is_vise;
-use crate::records::Mod;
-use crate::disk;
-use anyhow::Result;
 use indexmap::IndexMap;
+use nyxara_core::error::Result;
+use nyxara_manager::catalog::{is_project_of, FOUNDATIONS};
+use nyxara_manager::disk;
+use nyxara_manager::downloads::{self, Release};
+use nyxara_manager::manifest::cmp_version;
+use nyxara_manager::places::is_vise;
+use nyxara_manager::records::Mod;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::Path;
@@ -92,7 +92,7 @@ pub fn find_frameworks(folder: Option<&Path>) -> Vec<Framework> {
     }).collect()
 }
 
-/// The project whose files were installed under this mod's name by a Nyxara before 1.0.3, such as VISE for a mod that needs VISE.
+/// The project whose files were installed under this mod's name by a Nyxara before 1.0.2, such as VISE for a mod that needs VISE.
 pub fn other_package(one: &Mod) -> Option<&str> {
     let (repo, title) = (one.origin("repo"), one.origin("title"));
     (FOUNDATIONS.contains(&repo.to_lowercase().as_str()) && !title.is_empty() && !is_project_of(repo, title, "")).then_some(repo)
@@ -105,7 +105,7 @@ pub fn repo_of(one: &Mod) -> &str {
 }
 
 fn site_of(url: &str) -> String {
-    let host = crate::net::Url::parse(url).ok().and_then(|url| url.host_str().map(String::from)).unwrap_or_default();
+    let host = nyxara_manager::net::Url::parse(url).ok().and_then(|url| url.host_str().map(String::from)).unwrap_or_default();
     host.strip_prefix("www.").unwrap_or(&host).to_string()
 }
 

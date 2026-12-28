@@ -1,6 +1,6 @@
 //! The categories of Browse and their choices. A mod's own words decide where it belongs.
 
-use crate::catalog::Entry;
+use nyxara_manager::catalog::Entry;
 use regex::Regex;
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
@@ -87,7 +87,7 @@ pub fn choices(entry: &Entry, category: &str) -> Vec<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_manager::filters::*;
 
     fn entry(title: &str, category: &str) -> Entry {
         Entry { title: title.into(), category: category.into(), ..Entry::default() }

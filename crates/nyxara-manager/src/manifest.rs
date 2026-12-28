@@ -17,9 +17,9 @@
 //! ```
 //! Everything but `name` (or `id`) can be left out.
 
-use crate::records::Dependency;
-use crate::util::{safe_rel, slug};
-use anyhow::{anyhow, bail, Result};
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::records::Dependency;
+use nyxara_manager::util::{safe_rel, slug};
 use serde_json::{Map, Value};
 use std::cmp::Ordering;
 

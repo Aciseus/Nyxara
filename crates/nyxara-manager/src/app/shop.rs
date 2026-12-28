@@ -1,21 +1,21 @@
 //! Browse: the mods that the sites list, their pages and pictures, and which of them are installed.
 
-use super::App;
-use crate::catalog::{mod_key, page_for, same_mod, same_site, Catalog, Entry, SITES};
-use crate::downloads::{self, Asset, Project, Release};
-use crate::filters::{categories, choices};
-use crate::manager::Mods;
-use crate::records::Mod;
-use crate::util::human_size;
-use crate::{disk, mirror, pictures, runners};
-use anyhow::{anyhow, bail, Result};
 use indexmap::IndexMap;
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::app::App;
+use nyxara_manager::catalog::{mod_key, page_for, same_mod, same_site, Catalog, Entry, SITES};
+use nyxara_manager::downloads::{self, Asset, Project, Release};
+use nyxara_manager::filters::{categories, choices};
+use nyxara_manager::manager::Mods;
+use nyxara_manager::records::Mod;
+use nyxara_manager::util::human_size;
+use nyxara_manager::{disk, mirror, pictures, runners};
 use parking_lot::{Mutex, RwLock};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 use url::Url;
 
@@ -54,7 +54,7 @@ pub(super) struct Shop {
     pub lacking: Mutex<HashSet<String>>,
     /// Loaders that were fetched since Nyxara was opened.
     pub fetched: Mutex<HashSet<String>>,
-    pub jobs: Mutex<Vec<Arc<super::jobs::Job>>>,
+    pub jobs: Mutex<Vec<Arc<nyxara_manager::app::jobs::Job>>>,
     pub numbers: AtomicU64,
     pub watching: AtomicBool,
     /// Files in the downloads folder: their size and date, and whether they are still arriving.
@@ -383,7 +383,7 @@ impl App {
         for entry in self.shop.entries.read().clone().values() {
             for address in entry.links.values().filter(|link| listed.contains(link.as_str())) {
                 let Ok(page) = self.shop.catalog.details(entry) else { continue };
-                pages.insert(address.clone(), crate::library::Shown { notes: page.changes().into(), version: page.version, date: page.updated, size: page.size });
+                pages.insert(address.clone(), nyxara_manager::library::Shown { notes: page.changes().into(), version: page.version, date: page.updated, size: page.size });
             }
         }
         let found = self.manager.check_mod_updates(&pages)?;
@@ -402,7 +402,7 @@ impl App {
             if new > 0 {                                 // the same update is announced once
                 let names: Vec<&str> = fresh.iter().filter_map(|id| mods.get(id)).map(|one| one.name.as_str()).collect();
                 let more = if names.len() > 3 { " and more" } else { "" };
-                self.toast(&format!("{} ready", super::several(fresh.len(), "mod update")), &(names[..names.len().min(3)].join(", ") + more), "ok");
+                self.toast(&format!("{} ready", nyxara_manager::app::several(fresh.len(), "mod update")), &(names[..names.len().min(3)].join(", ") + more), "ok");
             }
         }
         Ok(())

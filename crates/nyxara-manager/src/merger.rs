@@ -4,9 +4,9 @@
 //! something: a mod that only brings an untouched copy of a value never wins against one that changed it. When two mods change the same
 //! value differently, the later mod wins and the clash is told.
 
-use crate::disk;
-use anyhow::{anyhow, bail, Result};
 use indexmap::IndexMap;
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::disk;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 const MOST_BYTES: usize = 32 << 20;
@@ -52,7 +52,7 @@ pub fn merge_files(rel: &str, versions: &[(&str, &[u8])], base: Option<&[u8]>) -
         merged.clashes.retain(|clash| told.insert(clash.clone()));
         Ok(merged)
     };
-    done().map_err(|error: anyhow::Error| MergeError(error.to_string()).into())
+    done().map_err(|error: nyxara_core::error::Error| MergeError(error.to_string()).into())
 }
 
 /// One of two values. The later mod wins when both really changed it.

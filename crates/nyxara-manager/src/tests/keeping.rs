@@ -1,8 +1,8 @@
 //! Save games, profiles, builds of the game and the library itself are never lost.
 
-use super::*;
-use crate::config::program_dir;
-use crate::diagnosis::{events_for, last_mentioned_mod};
+use nyxara_manager::config::program_dir;
+use nyxara_manager::diagnosis::{events_for, last_mentioned_mod};
+use nyxara_manager::tests::*;
 use serde_json::Value;
 
 /// Save games of the game, and a second profile.
@@ -166,5 +166,5 @@ fn damaged_settings_and_a_damaged_library_are_no_end() {
     let root = pc.mm.paths.root.clone();
     drop(pc.mm);
     put(&library, "this is no database, and it is long enough to be looked at as one".repeat(20));
-    assert!(crate::state::is_damaged(&Manager::open(root).err().unwrap()));
+    assert!(nyxara_manager::state::is_damaged(&Manager::open(root).err().unwrap()));
 }

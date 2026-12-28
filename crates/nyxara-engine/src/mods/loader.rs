@@ -1,8 +1,8 @@
 //! Where the mods folder is, and the loader in it (`nyxara_mods.dll`). The game takes changed archives only with the
 //! loader, as their signatures are no longer right.
 
-use super::{patient, read_json, about};
-use anyhow::{Context, Result};
+use nyxara_core::error::{Context, Result};
+use nyxara_engine::mods::{patient, read_json, about};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -55,7 +55,7 @@ fn root_of(layer: Layer, variable: impl Fn(&str) -> Option<OsString>) -> Result<
 
 /// The loader that comes with Nyxara. It lies next to the engine.
 fn own() -> Option<PathBuf> {
-    crate::HOME.get().map(|home| home.join(LOADER)).filter(|file| file.is_file())
+    nyxara_engine::HOME.get().map(|home| home.join(LOADER)).filter(|file| file.is_file())
 }
 
 const LOST: &str = "Nyxara's own copy of it is gone: install Nyxara again";
@@ -100,15 +100,15 @@ pub fn modernize(root: &Path) {
     let items = |folder: &Path| std::fs::read_dir(folder).into_iter().flatten().flatten().map(|item| item.path()).collect::<Vec<_>>();
     let named = |file: &Path, right: &dyn Fn(&str) -> bool| file.file_name().and_then(|name| name.to_str()).is_some_and(right);
 
-    let folder = root.join(super::FOLDER);
+    let folder = root.join(nyxara_engine::mods::FOLDER);
     if !folder.exists() {
-        let listed = |old: &Path| read_json(&old.join(super::LIST)).is_ok_and(|list| list["mods"].is_array());
-        let old = items(root).into_iter().find(|old| old.join(super::PACKAGES).is_dir() && !named(old, &|name| name == super::ARCHIVES) && listed(old));
+        let listed = |old: &Path| read_json(&old.join(nyxara_engine::mods::LIST)).is_ok_and(|list| list["mods"].is_array());
+        let old = items(root).into_iter().find(|old| old.join(nyxara_engine::mods::PACKAGES).is_dir() && !named(old, &|name| name == nyxara_engine::mods::ARCHIVES) && listed(old));
         if let Some(old) = old {
             let _ = patient(|| std::fs::rename(&old, &folder));
         }
     }
-    for package in items(&folder.join(super::PACKAGES)).into_iter().filter(|package| !package.join(about::FILE).exists()) {
+    for package in items(&folder.join(nyxara_engine::mods::PACKAGES)).into_iter().filter(|package| !package.join(about::FILE).exists()) {
         let old: Vec<PathBuf> = items(&package).into_iter().filter(|file| file.is_file() && named(file, &|name| name.ends_with("-mod.json"))).collect();
         if let [old] = &old[..] {
             let _ = patient(|| std::fs::rename(old, package.join(about::FILE)));
@@ -146,8 +146,8 @@ fn is_old_loader(file: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::tests::Folder;
+    use nyxara_engine::mods::loader::*;
+    use nyxara_engine::tests::Folder;
 
     #[test]
     fn every_program_has_its_mods_folder() {
@@ -204,7 +204,7 @@ mod tests {
         folder.file("before_mods.DLL", &marks);
         folder.file("before_mods.log", b"log");
         folder.file("game.dll", &marks[..20]);
-        let files = || crate::pack::files_in(&folder.0).unwrap().into_iter().map(|(path, _)| path).collect::<Vec<_>>();
+        let files = || nyxara_engine::pack::files_in(&folder.0).unwrap().into_iter().map(|(path, _)| path).collect::<Vec<_>>();
         modernize(&folder.0);
         let new = ["game.dll", "nyxara/mods.json", "nyxara/packages/m/nyxara-mod.json", "nyxara/packages/two/a-mod.json", "nyxara/packages/two/b-mod.json", "nyxara_mods.dll", "other/mods.json"];
         assert_eq!(files(), new);

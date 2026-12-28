@@ -1,10 +1,10 @@
 //! Comparing builds of the game: what it was is kept under a name, and compared with what it is later.
 
-use super::App;
-use crate::archives::free;
-use crate::disk;
-use crate::util::{human_size, natural};
-use anyhow::{bail, Result};
+use nyxara_core::error::{bail, Result};
+use nyxara_manager::app::App;
+use nyxara_manager::archives::free;
+use nyxara_manager::disk;
+use nyxara_manager::util::{human_size, natural};
 use rusqlite::{params, Connection, OpenFlags, Row};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -128,7 +128,7 @@ impl App {
             for (program, used) in &natives.programs { for (native, calls) in used { add.execute(params![program, native, *calls as i64])?; } }
         }
         let files: u64 = work.query_row("SELECT count(*) FROM files", [], |row| row.get(0))?;
-        for (key, value) in [("version", self.manager.game_version()), ("made", crate::util::now("%Y-%m-%d %H:%M")), ("files", files.to_string()), ("names", serde_json::to_string(&natives.names)?)] {
+        for (key, value) in [("version", self.manager.game_version()), ("made", nyxara_manager::util::now("%Y-%m-%d %H:%M")), ("files", files.to_string()), ("names", serde_json::to_string(&natives.names)?)] {
             work.execute("INSERT INTO about VALUES (?,?)", [key, &value])?;
         }
         work.commit()?;
@@ -149,7 +149,7 @@ impl App {
         let part = free(target.with_extension("part"));
         let made = self.write_build(&part).and_then(|files| disk::rename(&part, &target).map(|_| files));
         let _ = disk::remove(&part);
-        self.manager.log(&format!("Kept the build '{name}' for comparing ({} files).", crate::util::thousands(made? as i64)));
+        self.manager.log(&format!("Kept the build '{name}' for comparing ({} files).", nyxara_manager::util::thousands(made? as i64)));
         self.tool_builds()
     }
 
@@ -178,7 +178,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_manager::app::builds::*;
 
     #[test]
     fn two_builds_are_compared() {

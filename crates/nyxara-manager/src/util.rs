@@ -1,8 +1,8 @@
 //! Small shared helpers: fingerprints, safe paths, names, JSON files.
 
-use crate::disk::{self, About};
-use crate::state::State;
-use anyhow::{bail, Result};
+use nyxara_core::error::{bail, Result};
+use nyxara_manager::disk::{self, About};
+use nyxara_manager::state::State;
 use parking_lot::Mutex;
 use regex::Regex;
 use serde::de::DeserializeOwned;
@@ -216,7 +216,7 @@ pub fn is_within(child: impl AsRef<Path>, parent: impl AsRef<Path>) -> bool {
 
 pub fn env_path(name: &str) -> Option<PathBuf> {
     #[cfg(test)]
-    return crate::tests::env(name);
+    return nyxara_manager::tests::env(name);
     #[cfg(not(test))]
     std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from)
 }

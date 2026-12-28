@@ -1,12 +1,12 @@
 //! Profiles: several lists of mods beside each other, their pictures, and sending one to a friend.
 
-use super::{App, Kinds};
-use crate::downloads::{self, is_repo, Asset};
-use crate::library::repo_of;
-use crate::manager::Mods;
-use crate::share::{self, Wanted};
-use crate::{disk, pictures, util};
-use anyhow::{anyhow, bail, Result};
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::app::{App, Kinds};
+use nyxara_manager::downloads::{self, is_repo, Asset};
+use nyxara_manager::library::repo_of;
+use nyxara_manager::manager::Mods;
+use nyxara_manager::share::{self, Wanted};
+use nyxara_manager::{disk, pictures, util};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;

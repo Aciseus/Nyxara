@@ -1,6 +1,6 @@
 //! Files and folders. An error always says which file it is about, and what to do when another program holds it.
 
-use anyhow::Result;
+use nyxara_core::error::Result;
 use std::fmt;
 use std::fs::{self, File, Metadata};
 use std::io::{self, ErrorKind, Read};
@@ -53,7 +53,7 @@ impl<T> About<T> for io::Result<T> {
 }
 
 /// The error of the system that lies behind this one.
-pub fn cause(error: &anyhow::Error) -> Option<&io::Error> {
+pub fn cause(error: &nyxara_core::error::Error) -> Option<&io::Error> {
     error.chain().find_map(|one| one.downcast_ref::<Trouble>().map(|trouble| &trouble.source).or_else(|| one.downcast_ref::<io::Error>()))
 }
 
@@ -243,7 +243,7 @@ pub struct Box(PathBuf);
 impl Box {
     pub fn new(inside: &Path, prefix: &str) -> Result<Self> {
         make_dir(inside)?;
-        let path = inside.join(format!("{prefix}{}", crate::util::token(10)));
+        let path = inside.join(format!("{prefix}{}", nyxara_manager::util::token(10)));
         fs::create_dir(&path).about(&path)?;
         Ok(Self(path))
     }

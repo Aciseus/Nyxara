@@ -1,9 +1,9 @@
 //! Finds the mod that breaks the game: half of the suspects are on, the user says whether the problem is still there, and so on.
 
-use crate::manager::{Manager, Mods};
-use crate::profiles::Entry;
-use crate::resolver::is_framework;
-use anyhow::{anyhow, bail, Result};
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::manager::{Manager, Mods};
+use nyxara_manager::profiles::Entry;
+use nyxara_manager::resolver::is_framework;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -92,8 +92,8 @@ impl Manager {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::records::{Dependency, Mod};
+    use nyxara_manager::bisect::*;
+    use nyxara_manager::records::{Dependency, Mod};
 
     #[test]
     fn the_culprit_is_found_in_a_few_rounds() {

@@ -1,9 +1,9 @@
 //! Characters, what they wear, and how they move: the lists behind the character and cutscene pages.
 
-use crate::disk;
-use crate::manager::Manager;
-use crate::util::{natural, read_json, write_json};
-use anyhow::{bail, Result};
+use nyxara_core::error::{bail, Result};
+use nyxara_manager::disk;
+use nyxara_manager::manager::Manager;
+use nyxara_manager::util::{natural, read_json, write_json};
 use parking_lot::Mutex;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -340,7 +340,7 @@ pub(crate) fn garment_name(path: &str) -> Result<&str> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_manager::stage::*;
 
     #[test]
     fn numbers_are_the_game_s() {

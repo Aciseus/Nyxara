@@ -25,19 +25,19 @@ pub use commands::NAMES;
 pub use library::Switch;
 pub use tools::Moved;
 
-use crate::found::Found;
-use crate::library::Update;
-use crate::manager::Manager;
-use crate::session::Session;
-use crate::updates::Release;
-use anyhow::Result;
 use indexmap::IndexMap;
+use nyxara_core::error::Result;
+use nyxara_manager::found::Found;
+use nyxara_manager::library::Update;
+use nyxara_manager::manager::Manager;
+use nyxara_manager::session::Session;
+use nyxara_manager::updates::Release;
 use parking_lot::{Condvar, Mutex};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 const LOG_LINES: usize = 3000;
@@ -112,7 +112,7 @@ pub struct App {
 
 impl App {
     pub fn new(manager: Arc<Manager>, host: Arc<dyn Host>, emit: impl Fn(&str, Value) + Send + Sync + 'static) -> Arc<Self> {
-        let at = crate::gamefiles::stamp() as usize;
+        let at = nyxara_manager::gamefiles::stamp() as usize;
         let letters = ["A", "B", "C", "D", "E", "F"];
         let app = Arc::new(Self {
             shop: shop::Shop::new(manager.paths.catalog()), files: Default::default(), collecting: Default::default(), manager, host, emit: Box::new(emit), closing: AtomicBool::new(false), awake: Signal::default(),
@@ -122,7 +122,7 @@ impl App {
         });
         let hears = Arc::downgrade(&app);
         app.manager.journal.listen(move |kind, text| if let Some(app) = hears.upgrade() {
-            let line = json!([crate::util::now("%H:%M:%S"), kind.word(), text]);
+            let line = json!([nyxara_manager::util::now("%H:%M:%S"), kind.word(), text]);
             keep(&app.activity, [line.clone()]);
             app.tell("log", json!({"list": "activity", "lines": [line]}));
         });
@@ -179,7 +179,7 @@ impl App {
                 for note in app.manager.startup_check()? { app.manager.warn(&note); }
                 app.empty_trash()?;
                 let freed = app.manager.sweep_leftovers(None);
-                if freed >= 1 << 20 { app.manager.log(&format!("{} MB left over from earlier runs was removed.", crate::util::thousands((freed >> 20) as i64))); }
+                if freed >= 1 << 20 { app.manager.log(&format!("{} MB left over from earlier runs was removed.", nyxara_manager::util::thousands((freed >> 20) as i64))); }
                 moved = app.manager.move_in()?;
                 let mine = app.manager.settings();
                 if mine.mods_dir.is_empty() && !mine.mods_dir_chosen && !mine.game_dir.is_empty() {
@@ -211,7 +211,7 @@ impl App {
             Ok(())
         });
         self.beside(|app| {
-            let _ = app.look_for_release(true);
+            let _ = app.look_for_release();
             Ok(())
         });
     }
@@ -221,7 +221,7 @@ impl App {
         self.rest.set();
         self.stop_jobs();
         self.manager.rest_engine();
-        for film in self.files.films.lock().drain(..) { let _ = crate::disk::remove(film.1); }
+        for film in self.files.films.lock().drain(..) { let _ = nyxara_manager::disk::remove(film.1); }
     }
 }
 

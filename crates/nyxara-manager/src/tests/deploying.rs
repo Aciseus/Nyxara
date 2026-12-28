@@ -1,7 +1,7 @@
 //! Mods go into the mods folder of the launcher and out again, and nothing else changes.
 
-use super::*;
-use crate::deployer::{Action, InUse, ASIDE};
+use nyxara_manager::deployer::{Action, InUse, ASIDE};
+use nyxara_manager::tests::*;
 
 #[test]
 fn the_game_folder_stays_as_it_is_and_the_mods_folder_is_emptied_again() {
@@ -150,7 +150,7 @@ fn links_leave_the_library_alone() {
     pc.on("a", &[("n.rpf", b"N")]);
     pc.deploy();
     let own = pc.mm.paths.files("a").join("n.rpf");
-    assert!(crate::windows::same_file(&pc.mods().join("rpf/n.rpf"), &own));
+    assert!(nyxara_manager::windows::same_file(&pc.mods().join("rpf/n.rpf"), &own));
     pc.mm.purge().unwrap();
     assert_eq!((names(&pc.mods()).len(), read(own).as_str()), (0, "N"));
 }

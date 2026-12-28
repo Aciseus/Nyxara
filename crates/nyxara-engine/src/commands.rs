@@ -1,10 +1,10 @@
 //! The tasks of the engine, as its arguments name them.
 
-use crate::{collect, edit, listing, mods, pack, package, serve};
-use anyhow::{bail, Result};
 use clap::{Args, Parser, Subcommand};
 use nyxara_core::context::{split, Ctx};
+use nyxara_core::error::{bail, Result};
 use nyxara_core::{exe::Exe, names::Names, short::Short};
+use nyxara_engine::{collect, edit, listing, mods, pack, package, serve};
 use nyxara_formats::{convert, places, surface, ttpf};
 use nyxara_index::{naming, words};
 use std::ffi::OsString;
@@ -579,8 +579,8 @@ fn change_mods(common: Common, task: Mods) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use clap::CommandFactory;
+    use nyxara_engine::commands::*;
 
     /// What the app and scripts give the engine.
     #[test]

@@ -86,7 +86,7 @@ pub fn lines<'a>(old: &'a str, new: &'a str, around: usize) -> (Vec<Line<'a>>, u
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_manager::compare::*;
 
     /// Both texts come out of the difference again.
     fn check(old: &str, new: &str) -> (usize, usize) {

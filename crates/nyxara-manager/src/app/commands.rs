@@ -1,7 +1,7 @@
 //! Every command that a page may call, in one list: `App::call` is made of it here, and the window makes its Tauri commands of it.
 
-use super::App;
-use anyhow::{bail, Context, Result};
+use nyxara_core::error::{bail, Context, Result};
+use nyxara_manager::app::App;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 use std::sync::Arc;
@@ -50,6 +50,7 @@ macro_rules! every_command {
             inspect_folder(path: String);
             install_file(path: String, skip: Option<Vec<String>>, choice: Option<Vec<String>>);
             install_release(version: Option<String>);
+            interior_save(id: u64, sets: Option<Vec<[u64; 2]>>);
             launch(clean: bool, anyway: Option<bool>);
             link_page(mid: String, key: String);
             look_up(key: String, repo: Option<String>);
@@ -103,6 +104,7 @@ macro_rules! every_command {
             rpf_save_texture(number: String, name: String, kind: Option<String>);
             rpf_save_textures(path: String, kind: Option<String>);
             rpf_save_weapon(path: String, worn: Option<f64>, parts: Vec<$crate::app::Fitted>, only: Option<bool>);
+            rpf_save_obj(path: String, worn: Option<f64>, parts: Option<Vec<$crate::app::Fitted>>, only: Option<bool>);
             rpf_sounds(path: String);
             rpf_stop();
             rpf_texts(words: Option<String>, language: Option<String>, count: Option<usize>);
@@ -126,7 +128,7 @@ macro_rules! every_command {
             stage_clothes();
             stage_colours(path: String);
             stage_people();
-            stage_save(kind: String, id: String, look: Option<u64>, clip: Option<Vec<String>>);
+            stage_save(kind: String, id: String, look: Option<u64>, clip: Option<Vec<String>>, hair: Option<String>);
             stage_scenes();
             start();
             stop_game();
@@ -204,7 +206,7 @@ every_command!(by_name);
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_manager::app::commands::*;
 
     #[test]
     fn the_page_knows_the_same_commands() {

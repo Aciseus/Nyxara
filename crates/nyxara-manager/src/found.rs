@@ -1,15 +1,15 @@
 //! Mods that somebody put into the game or mods folder without Nyxara: whether they can work there, and how to take them over.
 
-use crate::deployer::MODS;
-use crate::downloads::ARCHIVES;
-use crate::ingestion::Request;
-use crate::library::is_hook;
-use crate::manager::Manager;
-use crate::records::Mod;
-use crate::trust::needed_dlls;
-use crate::util::{self, human_size, slug};
-use crate::disk;
-use anyhow::{bail, Result};
+use nyxara_core::error::{bail, Result};
+use nyxara_manager::deployer::MODS;
+use nyxara_manager::disk;
+use nyxara_manager::downloads::ARCHIVES;
+use nyxara_manager::ingestion::Request;
+use nyxara_manager::library::is_hook;
+use nyxara_manager::manager::Manager;
+use nyxara_manager::records::Mod;
+use nyxara_manager::trust::needed_dlls;
+use nyxara_manager::util::{self, human_size, slug};
 use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};

@@ -4,7 +4,7 @@
 //!
 //! Only the program is the player's own: file types and keys come from it. It is copied, and nothing else of the game is read.
 
-use anyhow::{ensure, Context, Result};
+use nyxara_core::error::{ensure, Context, Result};
 use nyxara_core::exe::Exe;
 use nyxara_core::hash::{joaat, joaat_exact, name64};
 use nyxara_core::rpf::Archive;

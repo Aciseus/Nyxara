@@ -19,12 +19,12 @@ mod loader;
 
 pub use loader::{default_root, loader, no_loader, set_layer, Layer};
 
-use crate::pack::{self, form_of};
-use crate::package;
 use about::About;
-use anyhow::{bail, ensure, Context, Result};
+use nyxara_core::error::{bail, ensure, Context, Result};
 use nyxara_core::rpf::Archive;
 use nyxara_core::{Ctx, NoEntry};
+use nyxara_engine::pack::{self, form_of};
+use nyxara_engine::package;
 use nyxara_formats::{back, ttpf};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -80,7 +80,7 @@ pub fn game_build(game: &Path) -> Result<String> {
     let version = || {
         let document = roxmltree::Document::parse(&text)?;
         let identity = document.root_element().children().find(|node| node.tag_name().name() == "Identity").context("it has no Identity")?;
-        Ok::<_, anyhow::Error>(identity.attribute("Version").context("its Identity has no Version")?.to_string())
+        Ok::<_, nyxara_core::error::Error>(identity.attribute("Version").context("its Identity has no Version")?.to_string())
     };
     version().with_context(|| format!("looking for the version of the game in {}", file.display()))
 }

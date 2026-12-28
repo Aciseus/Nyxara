@@ -1,11 +1,11 @@
 //! The tasks that show what is in an archive, save files from it or check it.
 
-use crate::pack;
-use anyhow::{bail, Result};
 use nyxara_core::context::{claim, safe, Ctx};
+use nyxara_core::error::{bail, Result};
 use nyxara_core::names::fits;
 use nyxara_core::rpf::{Archive, Entry};
 use nyxara_core::{inspect, kind, rescue, rpf, verify as check};
+use nyxara_engine::pack;
 use nyxara_formats::bink::Film;
 use nyxara_index::read;
 use rayon::prelude::*;
@@ -31,7 +31,7 @@ pub fn info(ctx: &Ctx, path: &str) -> Result<()> {
         if kind::of(ctx.ending(&entry), &name) != Some("film") {
             bail!("{path} is a file in an archive. `info` describes archives and films; `ls` has the size and place of every file");
         }
-        return about_film(ctx, path, &crate::serve::film(&archive, &entry)?);
+        return about_film(ctx, path, &nyxara_engine::serve::film(&archive, &entry)?);
     }
     let (header, files) = (&archive.header, &archive.entries);
     let table = archive.table(&ctx.exe)?;
@@ -394,9 +394,9 @@ pub fn verify_store(path: &str, problems: &[String], as_json: bool) -> Result<()
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::tests::game;
     use nyxara_core::write::{self, Change};
+    use nyxara_engine::listing::*;
+    use nyxara_engine::tests::game;
 
     #[test]
     fn sizes_are_easy_to_read() {

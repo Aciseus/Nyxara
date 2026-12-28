@@ -1,11 +1,11 @@
 //! Mod files from GitHub releases: lists of versions with their notes, and downloads that are checked.
 
-use crate::disk::{self, About};
-use crate::manifest::cmp_version;
-use crate::net::{self, Ask, Reply, Url};
-use crate::util;
-use crate::util::hex;
-use anyhow::{anyhow, bail, Result};
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::disk::{self, About};
+use nyxara_manager::manifest::cmp_version;
+use nyxara_manager::net::{self, Ask, Reply, Url};
+use nyxara_manager::util::hex;
+use nyxara_manager::util;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};

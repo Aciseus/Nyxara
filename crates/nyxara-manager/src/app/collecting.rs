@@ -1,29 +1,31 @@
 //! Saving much of the game at once, and models with more to them: everything of one sort, weapons with chosen parts, people and
 //! animals with a movement, all that a map file places. And looking for more names.
 
-use super::files::MODELS;
-use super::saving::saved;
-use super::App;
-use crate::archives::free;
-use crate::args;
-use crate::disk;
-use crate::downloads::Cancelled;
-use crate::engine::{rows, Watch};
-use crate::util::{safe_name, thousands};
-use anyhow::{bail, Result};
+use nyxara_core::error::{bail, Context, Result};
+use nyxara_manager::app::App;
+use nyxara_manager::app::files::MODELS;
+use nyxara_manager::app::saving::saved;
+use nyxara_manager::archives::free;
+use nyxara_manager::args;
+use nyxara_manager::disk;
+use nyxara_manager::downloads::Cancelled;
+use nyxara_manager::engine::{rows, Watch};
+use nyxara_manager::util::{safe_name, thousands};
 use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// What the engine can collect: its word for it, and the name of the folder that it goes in.
-const SORTS: [(&str, &str); 10] = [
+const SORTS: [(&str, &str); 21] = [
     ("films", "Films"), ("data", "Game data"), ("tables", "Tables"), ("textures", "Texture list"), ("heights", "Height maps"), ("paths", "Walking maps"),
     ("handling", "Handling"), ("vehicles", "Vehicles"), ("weapons", "Weapons"), ("wardrobe", "Wardrobe"),
+    ("world", "World data"), ("lists", "Lists"), ("sounds", "Sound data"), ("dialogue", "Dialogue"), ("fonts", "Fonts"), ("subtitles", "Subtitles"), ("users", "Texture users"),
+    ("weather", "Weather and light"), ("models", "Model list"), ("breaking", "Breakable things"), ("cloth", "Cloth"),
 ];
 
 /// Things of a map file that go into one model at most.
@@ -33,6 +35,17 @@ const MOST_THINGS: usize = 5000;
 pub(super) struct Collecting {
     busy: AtomicBool,
     stop: AtomicBool,
+}
+
+/// The files of an answer that has several: the length of a list, the list with their names and lengths, and the files.
+fn files_of(answer: &[u8]) -> Option<Vec<(String, &[u8])>> {
+    let (length, rest) = answer.split_first_chunk::<4>()?;
+    let (list, mut rest) = rest.split_at_checked(u32::from_le_bytes(*length) as usize)?;
+    serde_json::from_slice::<Vec<(String, usize)>>(list).ok()?.into_iter().map(|(name, length)| {
+        let (file, others) = rest.split_at_checked(length)?;
+        rest = others;
+        Some((name, file))
+    }).collect()
 }
 
 /// A slot of a weapon and the part that should be there; none to leave it empty.
@@ -142,21 +155,37 @@ impl App {
         let place = self.model(&path)?;
         let name = place.rsplit('/').next().unwrap_or(&place).to_string();
         let question = json!({"path": place, "worn": worn.unwrap_or(0.0).clamp(0.0, 100.0), "parts": parts, "only": only.unwrap_or(false), "full": true});
-        self.save_model(name.rsplit_once('.').map_or(&name, |(stem, _)| stem), "glb", question)
+        self.save_model(name.rsplit_once('.').map_or(&name, |(stem, _)| stem), "glb", "glb", question)
     }
 
-    fn save_model(&self, name: &str, what: &str, question: Value) -> Result<Value> {
+    /// A model as OBJ, in a folder of its own with its materials and pictures; a weapon with the parts that the user has chosen.
+    pub fn rpf_save_obj(self: &Arc<Self>, path: String, worn: Option<f64>, parts: Option<Vec<Fitted>>, only: Option<bool>) -> Result<Value> {
+        let place = self.model(&path)?;
+        let name = place.rsplit('/').next().unwrap_or(&place);
+        let Some(folder) = self.host.folder("Where should the copy go?") else { return Ok(Value::Null) };
+        let question = json!({"path": place, "worn": worn.unwrap_or(0.0).clamp(0.0, 100.0), "parts": parts.unwrap_or_default(), "only": only.unwrap_or(false), "obj": true});
+        let answer = self.manager.ask_engine("glb", question)?;
+        let files = files_of(&answer).context("The engine's answer was cut short.")?;
+        let home = free(folder.join(safe_name(name.rsplit_once('.').map_or(name, |(stem, _)| stem))));
+        disk::make_dir(&home)?;
+        let targets = files.into_iter().map(|(name, bytes)| { let target = home.join(safe_name(&name)); disk::write(&target, bytes)?; Ok(target) }).collect::<Result<Vec<_>>>()?;
+        Ok(saved(&targets, &home))
+    }
+
+    /// Asks the engine for `what` and saves it as a file with this name and ending, in a folder that the user chooses.
+    fn save_model(&self, name: &str, ending: &str, what: &str, question: Value) -> Result<Value> {
         let Some(folder) = self.host.folder("Where should the copy go?") else { return Ok(Value::Null) };
         let made = self.manager.ask_engine(what, question)?;
-        let target = free(folder.join(safe_name(name) + ".glb"));
+        let target = free(folder.join(safe_name(name) + "." + ending));
         disk::write(&target, made)?;
         Ok(saved(&[target], &folder))
     }
 
     // ------------------------------------------------------------ people, animals and what moves them
     /// What stands on the stage: `kind` is `person` (`id` a character, `look` the outfit), `garment` (`look` the colour) or `model` (`id` its
-    /// path). `clip` is the path of a clip dictionary and the clip's name.
-    pub fn stage_save(self: &Arc<Self>, kind: String, id: String, look: Option<u64>, clip: Option<Vec<String>>) -> Result<Value> {
+    /// path). `clip` is the path of a clip dictionary and the clip's name. `hair` is how a person's hair should be: `cards` in the model, or
+    /// alone as `lines` or `alembic`.
+    pub fn stage_save(self: &Arc<Self>, kind: String, id: String, look: Option<u64>, clip: Option<Vec<String>>, hair: Option<String>) -> Result<Value> {
         let moves = match clip.as_deref() {
             None | Some([]) => json!([]),
             Some([path, name]) if pattern!(r"\.[a-z]cd$").is_match(path) => json!([[path, name]]),
@@ -165,18 +194,45 @@ impl App {
         let look = look.unwrap_or(0);
         let (what, mut question) = match kind.as_str() {
             "person" => ("person", json!({"name": id, "outfit": look})),
-            "garment" => ("garment", json!({"name": crate::stage::garment_name(&id)?, "colour": look})),
+            "garment" => ("garment", json!({"name": nyxara_manager::stage::garment_name(&id)?, "colour": look})),
             "model" => ("glb", json!({"path": self.model(&id)?})),
             _ => bail!("There is nothing here."),
         };
         (question["full"], question["moves"]) = (true.into(), moves);
         let own = id.rsplit('/').next().unwrap_or(&id);
         let own = own.rsplit_once('.').map_or(own, |(stem, _)| stem);
+        let hair = hair.filter(|hair| !hair.is_empty() && kind == "person");
+        match hair.as_deref() {
+            None | Some("cards") => {}
+            // it does not move with a clip: programs that draw hair hang it on the head
+            Some("lines" | "alembic") => {
+                question["hair"] = hair.clone().into();
+                let ending = if hair.as_deref() == Some("alembic") { "abc" } else { "glb" };
+                return self.save_model(&format!("{own}_hair"), ending, what, question);
+            }
+            Some(_) => bail!("Hair cannot be saved like this."),
+        }
+        if hair.is_some() { question["hair"] = "cards".into(); }
         let name = clip.as_ref().and_then(|clip| clip.get(1)).map_or(own.to_string(), |clip| format!("{own}_{clip}"));
-        self.save_model(&name, what, question)
+        self.save_model(&name, "glb", what, question)
     }
 
     // ------------------------------------------------------------ maps
+    /// An interior with all that stands in it, and with those of its sets that are chosen, as one model.
+    pub fn interior_save(self: &Arc<Self>, id: u64, sets: Option<Vec<[u64; 2]>>) -> Result<Value> {
+        let (title, things, missing) = self.manager.world.inside(id, &sets.unwrap_or_default())?;
+        if things.is_empty() {
+            bail!("Nothing in this interior can be saved.");
+        }
+        if things.len() > MOST_THINGS {
+            bail!("There are {} things in this interior. {} is the most that fits into one model.", thousands(things.len() as u64), thousands(MOST_THINGS as u64));
+        }
+        let found = things.len();
+        let mut saved = self.save_model(&title, "glb", "scene", json!({"items": things}))?;
+        if !saved.is_null() { (saved["things"], saved["missing"]) = (found.into(), missing.into()); }
+        Ok(saved)
+    }
+
     /// All that a map file places, or some of it, as one model.
     pub fn tool_map_export(self: &Arc<Self>, path: String, only: Option<Vec<usize>>) -> Result<Value> {
         let things = self.tool_things(path.clone())?;
@@ -199,7 +255,7 @@ impl App {
         }
         let (all, found) = (things.len(), items.len());
         let name = path.rsplit('/').next().unwrap_or(&path).to_string();
-        let mut saved = self.save_model(name.rsplit_once('.').map_or(&name, |(stem, _)| stem), "scene", json!({"items": items}))?;
+        let mut saved = self.save_model(name.rsplit_once('.').map_or(&name, |(stem, _)| stem), "glb", "scene", json!({"items": items}))?;
         if !saved.is_null() { (saved["things"], saved["missing"]) = (found.into(), (all - found).into()); }
         Ok(saved)
     }
@@ -213,7 +269,7 @@ pub(super) fn words_outdated(names: &PathBuf, version: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_manager::app::collecting::*;
 
     #[test]
     fn parts_in_an_address() {
@@ -224,8 +280,16 @@ mod tests {
     }
 
     #[test]
+    fn several_files_in_one_answer() {
+        let list = br#"[["a.obj",2],["a_1.png",1]]"#;
+        let answer = [&(list.len() as u32).to_le_bytes()[..], list, b"xyz"].concat();
+        assert_eq!(files_of(&answer).unwrap(), [("a.obj".to_string(), &b"xy"[..]), ("a_1.png".to_string(), b"z")]);
+        for length in 0..answer.len() { assert!(files_of(&answer[..length]).is_none()); }
+    }
+
+    #[test]
     fn words_are_looked_for_once_for_each_version() {
-        let folder = crate::disk::Box::new(&std::env::temp_dir(), "nyxara-words").unwrap();
+        let folder = nyxara_manager::disk::Box::new(&std::env::temp_dir(), "nyxara-words").unwrap();
         let names = folder.join("names.txt");
         assert!(words_outdated(&names, "1.0"));
         disk::write(&folder.join("words.txt"), b"File\tany\tx\n").unwrap();

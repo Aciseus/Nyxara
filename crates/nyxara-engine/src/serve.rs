@@ -13,10 +13,12 @@
 //!   as that (0 new, 100 worn), with `whole` nothing for what is not put together from parts; the file with the bones of a
 //!   character gives that character, dressed; `group` {paths} several in one, standing still
 //!   `parts` [{slot, model}] puts other parts on a weapon, null for none, and with `only` no others; `full` adds all that the
-//!   file says of each vertex and surface, for other programs, and `moves` [[path, clip], …] animations
+//!   file says of each vertex and surface, for other programs, and `moves` [[path, clip], …] animations. With `obj` it comes as OBJ
+//!   with its materials and pictures: how long the list of files is, the list [[name, length], …], and the files
 //! - `weapon_parts` {path, read} what can be on a weapon, by slots, and its presets
 //! - `scene` {items: [{path, name, place, turn, scale}]} many models as one glTF file, each at its place
-//! - `people` every character and how many outfits it has; `person` {name, outfit} one of them dressed, as glTF
+//! - `people` every character and how many outfits it has; `person` {name, outfit, hair} one of them dressed, as glTF. `hair` is `cards`
+//!   for hair as cards; `lines` and `alembic` give only the hair, as lines in glTF or as Alembic curves
 //! - `clips` {paths, pieces} the clips of clip dictionaries: names, seconds and how many pieces, or with `pieces` how long each is
 //! - `moves` {path} what each clip of a dictionary moves, and which animals it is for; `motion` {path, clips} how it moves
 //! - `stagings` {paths} who and what plays in cutscenes, and when which camera is shown (`staging.rs`)
@@ -25,13 +27,13 @@
 //! - `search` {index, words, below, most} files of the game (`nyxara_index::query` says how to look for them), the best first;
 //!   `texts` {index, words, languages, most} what the game says and shows
 
-use anyhow::{bail, Context, Result};
+use nyxara_core::error::{bail, ensure, Context, Result};
 use nyxara_core::{hash, rpf::{Archive, Entry}, short::Kind, Ctx};
 use nyxara_formats::bink::{self, Film};
 use nyxara_formats::looks::{self, Source};
 use nyxara_formats::script::{Natives, Script};
 use nyxara_formats::stores::Stores;
-use nyxara_formats::{awc, dds, model, scene, shapes, staging, surface, texture, wardrobe, weapon};
+use nyxara_formats::{awc, dds, hair, model, scene, shapes, staging, surface, texture, wardrobe, weapon};
 use nyxara_index::{query::Query, search};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -73,12 +75,21 @@ impl Desk<'_> {
         outfits.iter().position(|x| wardrobe::whole(&x.iter().map(named).collect::<Vec<_>>())).unwrap_or_else(|| outfits.iter().enumerate().max_by_key(|x| x.1.len()).map_or(0, |x| x.0))
     }
 
-    /// A character in one of its outfits, as glTF.
+    /// A character in one of its outfits, as glTF, or only its hair.
     fn person(&self, name: &str, outfit: usize, outfits: &[Vec<wardrobe::Part>], q: &Value) -> Result<Vec<u8>> {
         let parts = outfits.get(outfit).context("no such outfit")?;
-        let racks = self.racks.get_or_init(|| wardrobe::Racks::open(self.ctx, self.game).map_err(|e| format!("{e:#}"))).as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
-        let ds = looks::with_stores(self.ctx, self.game, |s| { s.viewing = true; wardrobe::wear(self.ctx, self.game, racks, looks::wardrobe(self.ctx, self.game), name, parts, s) })?;
-        self.glb(ds, name, None, q)
+        let racks = self.racks.get_or_init(|| wardrobe::Racks::open(self.ctx, self.game).map_err(|e| format!("{e:#}"))).as_ref().map_err(|e| nyxara_core::error::anyhow!("{e}"))?;
+        let form = match q["hair"].as_str() {
+            None | Some("ribbons") => hair::As::Ribbons,
+            Some("cards") => hair::As::Cards,
+            Some("lines" | "alembic") => hair::As::Hairs,
+            Some(other) => bail!("hair cannot be {other}"),
+        };
+        let (ds, hairs) = looks::with_stores(self.ctx, self.game, |s| { s.viewing = true; wardrobe::wear_as(self.ctx, self.game, racks, looks::wardrobe(self.ctx, self.game), name, parts, form, s) })?;
+        if form != hair::As::Hairs { return self.glb(ds, name, None, q); }
+        ensure!(hairs.iter().any(|part| !part.hairs.is_empty()), "this character has no hair of its own");
+        let bones = ds.iter().map(|drawable| &drawable.bones[..]).max_by_key(|bones| bones.len()).unwrap_or_default();
+        if q["hair"] == "alembic" { hair::curves::alembic(name, &hairs) } else { hair::curves::gltf(name, &hairs, bones) }
     }
 
     /// An entry by its path. The archives last used stay open, because reading their tables is most of the work.
@@ -209,7 +220,7 @@ impl Desk<'_> {
             }
             "garment" => {
                 let name = text("name")?;
-                let racks = self.racks.get_or_init(|| wardrobe::Racks::open(self.ctx, self.game).map_err(|e| format!("{e:#}"))).as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
+                let racks = self.racks.get_or_init(|| wardrobe::Racks::open(self.ctx, self.game).map_err(|e| format!("{e:#}"))).as_ref().map_err(|e| nyxara_core::error::anyhow!("{e}"))?;
                 let ways = nyxara_formats::surface::colourways(self.ctx, self.game, name);
                 // colour 0 is the garment as its own pictures show it, 1… its colourways
                 let preset = q["colour"].as_u64().filter(|&i| i > 0).and_then(|i| ways.get(i as usize - 1)).copied().unwrap_or(0);
@@ -527,7 +538,7 @@ impl Desk<'_> {
     fn weapon_parts(&self, path: &str, read: bool) -> Result<Vec<u8>> {
         let (archive, entry) = self.entry(path)?;
         let name = self.ctx.name(&entry);
-        let known = crate::collect::known_weapons(self.ctx, self.game, read).inspect_err(|error| eprintln!("the game's data about weapons: {error:#}")).ok().flatten();
+        let known = nyxara_engine::collect::known_weapons(self.ctx, self.game, read).inspect_err(|error| eprintln!("the game's data about weapons: {error:#}")).ok().flatten();
         let own = weapon::stem(&name).0;
         let about = known.as_ref().and_then(|known| known["weapons"].as_array()?.iter().find(|one| one["model"].as_str().is_some_and(|model| weapon::stem(model).0 == own)));
         let shared: Vec<(String, Vec<String>)> = about.and_then(|about| about["slots"].as_array()).into_iter().flatten().filter_map(|slot| {
@@ -540,13 +551,21 @@ impl Desk<'_> {
 
     /// `q` is the request, which says what else should be in the file.
     fn glb(&self, ds: Vec<model::Drawable>, name: &str, source: Option<Source>, q: &Value) -> Result<Vec<u8>> {
+        if q["obj"] == true {
+            let own = name.rsplit('/').next().unwrap_or(name);
+            let files = looks::obj(self.ctx, Some(self.game), own.rsplit_once('.').map_or(own, |parts| parts.0), ds, source);
+            let list = serde_json::to_vec(&files.iter().map(|(name, bytes)| json!([name, bytes.len()])).collect::<Vec<_>>())?;
+            return Ok([(list.len() as u32).to_le_bytes().to_vec(), list].into_iter().chain(files.into_iter().map(|file| file.1)).collect::<Vec<_>>().concat());
+        }
         let words = self.words();
         let look = |h: u32| words.get(&h).cloned();
         let moves = q["moves"].as_array().into_iter().flatten().map(|one| {
             let (path, clip) = (one[0].as_str().context("a movement without a file")?, one[1].as_str().context("a movement without a name")?);
             scene::as_move(clip, &scene::motion(&self.read(path)?.0, &[clip], &self.beside(path))?)
         }).collect::<Result<Vec<_>>>()?;
-        looks::glb_with(self.ctx, Some(self.game), name.rsplit('/').next().unwrap_or(name), ds, &look, source, &model::Extras { all: q["full"] == true, weld: false, moves: &moves })
+        // whoever asks for all of it, or for a whole weapon, saves it for other programs
+        let (all, shown) = (q["full"] == true, q["full"] != true && q["whole"] != true);
+        looks::glb_with(self.ctx, Some(self.game), name.rsplit('/').next().unwrap_or(name), ds, &look, source, &model::Extras { all, shown, weld: false, moves: &moves })
     }
 
     /// Many models at their places in one file. One that cannot be read is left out, and the others still come.
@@ -559,8 +578,9 @@ impl Desk<'_> {
                 Some(known) => *known,
                 None if models.len() >= MOST => bail!("there are more than {MOST} different models here: choose fewer things"),
                 None => {
-                    let read = self.read(&self.detailed(path)).and_then(|(contents, first, name)| {
-                        let mut drawables = model::drawables(&contents, first)?;
+                    let (file, member) = part(path);
+                    let read = self.read(&self.detailed(file)).and_then(|(contents, first, name)| {
+                        let mut drawables = one(model::drawables(&contents, first)?, &contents, first, member)?;
                         if drawables.len() > 1 { drawables.retain(|drawable| !model::is_stand_in_box(drawable)); }
                         if name.ends_with(&self.ctx.exe.platform.ext("ft")) { drawables.truncate(1); }
                         looks::with_stores(self.ctx, self.game, |stores| surface::finish(self.ctx, self.game, &mut drawables, &contents, first, &name, None, stores));
@@ -671,7 +691,8 @@ fn one(mut ds: Vec<model::Drawable>, d: &[u8], virt: usize, member: Option<u32>)
 fn mesh(ds: &[model::Drawable]) -> Result<Vec<u8>> {
     let mut groups: Vec<(u64, Vec<&model::Geometry>)> = Vec::new();
     for d in ds {
-        for g in d.geometries.iter().filter(|g| !g.indices.is_empty()) {
+        let shown = |g: &model::Geometry| !g.indices.is_empty() && d.clear.get(g.shader) != Some(&model::drawn::UNSEEN);
+        for g in d.geometries.iter().filter(|g| shown(g)) {
             let t = d.diffuse.get(g.shader).copied().flatten().filter(|t| *t != model::NO_TEXTURE).unwrap_or(0);
             match groups.iter_mut().find(|x| x.0 == t) {
                 Some(x) => x.1.push(g),
@@ -771,7 +792,7 @@ pub fn serve(ctx: &Ctx, game: &Path) -> Result<()> {
                 let q: Value = serde_json::from_str(&line).unwrap_or_default();
                 let id = q["id"].clone();
                 // a damaged file must not end the program that the window talks to
-                let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| desk.answer(&q))).unwrap_or_else(|_| Err(anyhow::anyhow!("This file is damaged, or made in a way that is not known yet.")));
+                let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| desk.answer(&q))).unwrap_or_else(|_| Err(nyxara_core::error::anyhow!("This file is damaged, or made in a way that is not known yet.")));
                 match done {
                     Ok(b) => say(json!({ "id": id, "ok": true, "n": b.len() }), &b),
                     Err(e) => say(json!({ "id": id, "ok": false, "n": 0, "why": format!("{e:#}") }), &[]),
@@ -784,7 +805,7 @@ pub fn serve(ctx: &Ctx, game: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_engine::serve::*;
 
     #[test]
     fn a_model_becomes_one_part_for_each_picture() {

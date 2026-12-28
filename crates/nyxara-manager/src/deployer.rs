@@ -3,18 +3,18 @@
 //! Every step is written into a journal first, what was there before is kept, and a file that a running program holds is left as it is
 //! until the next time. The game folder itself is never written to, unless the launcher lies in it.
 
-use crate::disk::{self, About};
-use crate::library::{is_hook, other_package, sits_beside};
-use crate::manager::Manager;
-use crate::manifest::cmp_version;
-use crate::places::{in_vise, Layout};
-use crate::records::Mod;
-use crate::resolver::Resolution;
-use crate::state::{Entry, Known};
-use crate::util::{self, file_hash, sha256_file, token};
-use crate::{config, windows};
-use anyhow::{anyhow, bail, Result};
 use indexmap::IndexMap;
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::disk::{self, About};
+use nyxara_manager::library::{is_hook, other_package, sits_beside};
+use nyxara_manager::manager::Manager;
+use nyxara_manager::manifest::cmp_version;
+use nyxara_manager::places::{in_vise, Layout};
+use nyxara_manager::records::Mod;
+use nyxara_manager::resolver::Resolution;
+use nyxara_manager::state::{Entry, Known};
+use nyxara_manager::util::{self, file_hash, sha256_file, token};
+use nyxara_manager::{config, windows};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};

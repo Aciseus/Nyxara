@@ -1,6 +1,6 @@
 //! Two mods change the same text file: where they differ, and a file put together from the parts that were picked.
 
-use crate::util::cut;
+use nyxara_manager::util::cut;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::ops::Range;

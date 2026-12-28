@@ -1,14 +1,14 @@
 //! Checks before the game starts, the game itself with its logs, and a report when it crashes.
 
-use crate::config::{APP_NAME, VERSION};
-use crate::diagnosis::{glob, tail};
-use crate::disk::{self, About};
-use crate::handover::program;
-use crate::manager::Manager;
-use crate::resolver::{Issue, Level};
-use crate::util::{self, check_command, hide_user};
-use crate::{runners, windows};
-use anyhow::{bail, Result};
+use nyxara_core::error::{bail, Result};
+use nyxara_manager::config::{APP_NAME, VERSION};
+use nyxara_manager::diagnosis::{glob, tail};
+use nyxara_manager::disk::{self, About};
+use nyxara_manager::handover::program;
+use nyxara_manager::manager::Manager;
+use nyxara_manager::resolver::{Issue, Level};
+use nyxara_manager::util::{self, check_command, hide_user};
+use nyxara_manager::{runners, windows};
 use parking_lot::Mutex;
 use serde_json::json;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
@@ -16,8 +16,8 @@ use std::fmt;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// Options from earlier games in the series. A build that does not know one ignores it.

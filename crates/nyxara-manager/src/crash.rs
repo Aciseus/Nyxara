@@ -1,9 +1,9 @@
 //! What went wrong when Nyxara itself fails, written down for the user. It holds no names of theirs.
 
-use crate::disk;
-use crate::manager::Manager;
-use crate::util::{self, hide_user};
-use anyhow::Result;
+use nyxara_core::error::Result;
+use nyxara_manager::disk;
+use nyxara_manager::manager::Manager;
+use nyxara_manager::util::{self, hide_user};
 use std::path::{Path, PathBuf};
 
 pub fn report(folder: &Path, what: &str, manager: Option<&Manager>) -> Result<PathBuf> {

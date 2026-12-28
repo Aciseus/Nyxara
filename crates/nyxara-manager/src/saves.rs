@@ -1,8 +1,8 @@
 //! Save games of their own for each profile. Those of the game are always copied and checked before anything changes.
 
-use crate::disk;
-use crate::util::{self, is_within, sha256_file};
-use anyhow::{bail, Result};
+use nyxara_core::error::{bail, Result};
+use nyxara_manager::disk;
+use nyxara_manager::util::{self, is_within, sha256_file};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -76,7 +76,7 @@ impl SaveStore {
     }
 
     fn slot(&self, profile: &str) -> PathBuf {
-        let name = crate::pattern!("[^A-Za-z0-9_-]+").replace_all(profile, "_").trim_matches('_').to_string();
+        let name = nyxara_manager::pattern!("[^A-Za-z0-9_-]+").replace_all(profile, "_").trim_matches('_').to_string();
         self.0.join(name).join(util::cut(&util::hex(profile), 24))
     }
 

@@ -1,10 +1,10 @@
 //! What Settings can change.
 
-use super::App;
-use crate::disk;
-use crate::session::LAUNCH_FLAGS;
-use crate::words::LANGUAGES;
-use anyhow::{bail, Result};
+use nyxara_core::error::{bail, Result};
+use nyxara_manager::app::App;
+use nyxara_manager::disk;
+use nyxara_manager::session::LAUNCH_FLAGS;
+use nyxara_manager::words::LANGUAGES;
 use serde_json::{json, Map, Value};
 use std::path::Path;
 use std::sync::Arc;

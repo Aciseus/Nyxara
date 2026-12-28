@@ -8,7 +8,7 @@
 //! - VISE: beside vodka.exe or larp.exe: `plugins/*.asi` and `scripts/*.luau`, nothing from the folders in there. Its vise-vfs.asi
 //!   also reads `mods/stream` (single models and textures) and `mods/common`, `mods/platform`, `mods/update` (data files).
 
-// This file is public (`docs/public_repo/code/places.rs` is a copy), so it uses nothing but Rust itself. Its tests are at the end.
+// Everyone can change this file (see `docs/CONTRIBUTING.md`), so it uses nothing but Rust itself. Its tests are at the end.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

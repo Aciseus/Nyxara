@@ -1,17 +1,12 @@
 //! Runners as files: which program of the game a build has, and where it wants its mods. Anyone can add one as a JSON file.
 
-use crate::config::GAME_EXE;
-use crate::disk;
-use crate::net::{self, Ask};
-use crate::util::{read_json, safe_rel, text, write_json};
-use anyhow::{anyhow, bail, Result};
 use indexmap::IndexMap;
+use nyxara_core::error::{anyhow, bail, Result};
+use nyxara_manager::config::GAME_EXE;
+use nyxara_manager::disk;
+use nyxara_manager::util::{read_json, safe_rel, text};
 use serde_json::Value;
-use std::collections::HashSet;
 use std::path::PathBuf;
-use std::time::Duration;
-
-const REGISTRY: &str = "https://raw.githubusercontent.com/Aciseus/Nyxara/main/adapters/registry.json";
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Adapter {
@@ -74,7 +69,7 @@ impl AdapterStore {
             for path in disk::list(folder).unwrap_or_default() {
                 let name = disk::name(&path);
                 if disk::ending(&path) != ".json" || name.eq_ignore_ascii_case("registry.json") {
-                    continue;                            // the last one is the community's list of adapters, not one of them
+                    continue;                            // a list of adapters that older versions had, not one of them
                 }
                 let data: Value = read_json(&path).ok_or_else(|| anyhow!("Could not load adapter {}", path.display()))?;
                 if let Some(one) = Adapter::read(&data, &name).map_err(|error| anyhow!("Could not load adapter {}: {error}", path.display()))? {
@@ -96,23 +91,5 @@ impl AdapterStore {
     pub fn known(&self, id: &str) -> Result<Adapter> {
         let mut all = self.all()?;
         Ok(all.swap_remove(id).unwrap_or_else(|| all.swap_remove_index(0).map(|(_, one)| one).unwrap_or_default()))
-    }
-
-    /// Fetch the list that the community keeps. Returns how many there are.
-    pub fn refresh_community(&self) -> Result<usize> {
-        let ask = Ask { agent: "Nyxara", accept: "*/*", patience: Duration::from_secs(15), allowed: &|url| url.host_str() == Some("raw.githubusercontent.com") };
-        let list: Value = serde_json::from_slice(&net::open(REGISTRY, ask)?.all(1_000_000)?)?;
-        let items = list.get("adapters").and_then(Value::as_array).ok_or_else(|| anyhow!("Community adapter registry must contain an adapters list."))?;
-        let mut seen = HashSet::new();
-        for item in items {
-            let one = Adapter::read(item, "registry.json")?.ok_or_else(|| anyhow!("registry.json: executable must be {GAME_EXE}"))?;
-            if !seen.insert(one.id.clone()) {
-                bail!("Duplicate community adapter id '{}'.", one.id);
-            }
-        }
-        for item in items {
-            write_json(self.own.join("community").join(format!("{}.json", text(item, "id").to_lowercase())), item)?;
-        }
-        Ok(items.len())
     }
 }
