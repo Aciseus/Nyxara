@@ -1,0 +1,21 @@
+[package]
+name = "nyxara-index"
+description = "The stored index of a whole game: every archive, file and text, read once and searched at once"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+nyxara-core.workspace = true
+nyxara-formats.workspace = true
+anyhow.workspace = true
+rayon.workspace = true
+serde_json.workspace = true
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
+rusqlite = { version = "0.37", features = ["bundled", "functions"] }
+
+[dev-dependencies]
+nyxara-core = { workspace = true, features = ["testing"] }
+nyxara-formats = { workspace = true, features = ["testing"] }
