@@ -1,0 +1,23 @@
+[package]
+name = "nyxara-engine"
+description = "Nyxara's RPF engine: the tasks that the app and the command line give it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+nyxara-core.workspace = true
+nyxara-formats.workspace = true
+nyxara-index.workspace = true
+anyhow.workspace = true
+rayon.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+roxmltree.workspace = true
+
+[dev-dependencies]
+sha2.workspace = true
+nyxara-core = { workspace = true, features = ["testing"] }
+nyxara-formats = { workspace = true, features = ["testing"] }
