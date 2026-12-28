@@ -1,0 +1,23 @@
+name: Wrong translation
+description: A sentence in Spanish or Russian is wrong or sounds odd
+labels: [translation]
+body:
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      options: [Spanish, Russian, English]
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: What does it say now, and where?
+    validations:
+      required: true
+  - type: textarea
+    id: better
+    attributes:
+      label: What should it say?
+    validations:
+      required: true
