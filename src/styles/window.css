@@ -1,0 +1,347 @@
+@keyframes bus {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@layer components {
+  /* What a real window needs on top of the design. */
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+    background: #050505;
+  }
+  button,
+  input,
+  textarea {
+    color: inherit;
+  }
+  body {
+    user-select: none;
+    -webkit-user-select: none;
+    font-family: 'Geist', sans-serif;
+  }
+  input,
+  textarea,
+  pre,
+  .pick {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  a,
+  button,
+  img {
+    -webkit-user-drag: none;
+  }
+  button,
+  a,
+  .hb,
+  .hi {
+    cursor: pointer;
+  }
+  .shell {
+    height: 100vh;
+    box-sizing: border-box;
+  }
+  .wn {
+    height: 100%;
+  }
+  .wn.z1 {
+    height: calc(100% / 0.92);
+  }
+  .wn.z3 {
+    height: calc(100% / 1.1);
+  }
+  .app {
+    height: 100% !important;
+    min-height: 0 !important;
+    flex-wrap: nowrap !important;
+  }
+  .app > .pg {
+    max-height: 100%;
+  }
+  .cols {
+    flex-wrap: nowrap !important;
+  }
+  @media (max-width: 1040px) {
+    .app > aside.full {
+      display: none !important;
+    }
+  }
+  @media (min-width: 1041px) {
+    .app > aside.slim {
+      display: none !important;
+    }
+  }
+  .foot-hint {
+    color: var(--mid);
+  }
+  .more {
+    display: block;
+    margin: 14px auto;
+    height: 40px;
+  }
+  .sheet {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font:
+      400 13px/1.6 'Geist Mono',
+      monospace;
+    color: var(--t2);
+  }
+  .pics {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px;
+  }
+  .pics img {
+    width: 100%;
+    max-height: 420px;
+    object-fit: contain;
+    border-radius: 10px;
+    background: repeating-conic-gradient(var(--s3) 0 25%, var(--s4) 0 50%) 0 0/18px 18px;
+    display: block;
+  }
+  .pics figure {
+    margin: 0;
+  }
+  .pics figcaption {
+    margin-top: 6px;
+    font-size: 13px;
+    color: var(--mid);
+    overflow-wrap: anywhere;
+  }
+  .pics.one {
+    grid-template-columns: 1fr;
+  }
+  .hexa {
+    border-collapse: collapse;
+    font:
+      400 13px/1.7 'Geist Mono',
+      monospace;
+    color: var(--t2);
+    white-space: pre;
+    width: max-content;
+  }
+  .hexa td {
+    padding: 0 18px 0 0;
+  }
+  .hexa td:first-child {
+    color: var(--mid);
+  }
+  .ex3 {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+    outline: 0;
+  }
+  .ex3:active {
+    cursor: grabbing;
+  }
+  .wn.still * {
+    scroll-behavior: auto !important;
+  }
+  audio {
+    width: 100%;
+    height: 40px;
+    color-scheme: dark;
+  }
+  .th-day audio {
+    color-scheme: light;
+  }
+  .lgb {
+    flex: 1;
+    min-width: 0;
+    overflow: auto;
+    border-radius: 18px;
+    background: var(--card);
+    padding: 14px 18px;
+    box-sizing: border-box;
+    font:
+      400 13px/1.65 'Geist Mono',
+      monospace;
+    color: var(--t2);
+    user-select: text;
+    -webkit-user-select: text;
+    outline: 0;
+  }
+  .lg1 {
+    display: flex;
+    gap: 16px;
+    overflow-wrap: anywhere;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 22px;
+  }
+  .lg1 time {
+    flex: none;
+    color: var(--mid);
+  }
+  .lg1 span {
+    min-width: 0;
+    white-space: pre-wrap;
+  }
+  .lg1.warn span {
+    color: #f2c14e;
+  }
+  .lg1.error span {
+    color: #ff7a6b;
+  }
+  .th-day .lg1.warn span {
+    color: #8a5a00;
+  }
+  .th-day .lg1.error span {
+    color: #b3261e;
+  }
+  main {
+    position: relative;
+  }
+  .bus > div {
+    animation: bus 1.6s ease-in-out infinite alternate;
+  }
+  .full .hn {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 42px;
+    padding: 0 12px;
+    border-radius: 10px;
+    text-decoration: none;
+    font-weight: 500;
+    color: var(--t2);
+  }
+  .full .hn.on {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 42px;
+    padding: 0 12px;
+    border-radius: 10px;
+    text-decoration: none;
+    font-weight: 500;
+    background: var(--prim);
+    color: var(--on);
+  }
+  .rl.hn {
+    width: 44px;
+    height: 42px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    color: var(--t2);
+  }
+  .rl.hn.on {
+    width: 44px;
+    height: 42px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    background: var(--prim);
+    color: var(--on);
+  }
+  .first > .pg > header,
+  .first > .pg > main,
+  .first > .pg > .fbar {
+    width: 100%;
+    max-width: 876px;
+    margin-inline: auto;
+    box-sizing: border-box;
+  }
+  .first > .pg > footer {
+    display: none !important;
+  }
+  /* Buttons side by side, or below each other when their words are long. */
+  .duo {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .duo > * {
+    flex: 1 1 auto !important;
+    min-width: calc(50% - 4px) !important;
+    box-sizing: border-box;
+  }
+  /* The narrow menu shows a name only while you point at it. */
+  .rl {
+    position: relative;
+    text-decoration: none;
+  }
+  .rl span {
+    position: absolute;
+    left: 52px;
+    z-index: 20;
+    padding: 7px 11px;
+    border-radius: 8px;
+    background: var(--prim);
+    color: var(--on);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateX(-8px);
+    transition:
+      opacity 0.36s,
+      transform 0.36s;
+  }
+  .rl:hover span,
+  .rl:focus-visible span {
+    opacity: 1;
+    transform: none;
+  }
+  .guard {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    background: var(--bg, #0c0c0d);
+    color: var(--tx, #f4f4f5);
+    text-align: center;
+  }
+  .guard h1 {
+    margin: 0;
+    font-size: 20px;
+  }
+  .guard p {
+    margin: 0 0 8px;
+    color: var(--mid, #9a9aa0);
+  }
+  .guard button {
+    height: 40px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--s4, #2a2a2d);
+    color: inherit;
+    font:
+      500 14px Geist,
+      sans-serif;
+  }
+  .secs {
+    max-height: 100%;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--s4) transparent;
+  }
+  .cov {
+    display: grid !important;
+    place-items: center;
+    background: var(--s4);
+    color: var(--mid);
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    container-type: size;
+  }
+  .cov span {
+    font-size: clamp(13px, 34cqmin, 54px);
+  }
+}

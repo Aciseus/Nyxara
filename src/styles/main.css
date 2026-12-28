@@ -1,0 +1,56 @@
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+@import './fonts.css';
+@import './app.css';
+@import './library.css';
+@import './profiles.css';
+@import './settings.css';
+@import './folders.css';
+@import './browse.css';
+@import './rpf.css';
+@import './welcome.css';
+@import './window.css';
+@source '../';
+
+/* The colours of the chosen look (.th-…) under Tailwind's names: text-tx, bg-s4, border-mid … */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-tx: var(--tx);
+  --color-t2: var(--t2);
+  --color-mid: var(--mid);
+  --color-on: var(--on);
+  --color-s1: var(--s1);
+  --color-s2: var(--s2);
+  --color-s3: var(--s3);
+  --color-s4: var(--s4);
+  --color-s5: var(--s5);
+  --color-s6: var(--s6);
+  --color-ln: var(--ln);
+  --color-ac: var(--ac);
+  --color-a1: var(--a1);
+  --color-a2: var(--a2);
+  --color-a3: var(--a3);
+  --color-pk: var(--pk);
+  --color-fo: var(--fo);
+  --color-cu: var(--cu);
+  --font-sans: 'Geist', sans-serif;
+  --font-mono: 'Geist Mono', monospace;
+}
+
+/* Fills of several layers, which are no plain colours. */
+@utility bg-amb {
+  background: var(--amb);
+}
+@utility bg-side {
+  background: var(--side);
+}
+@utility bg-card {
+  background: var(--card);
+}
+@utility bg-prim {
+  background: var(--prim);
+}
+@utility bg-pop {
+  background: var(--pop);
+}
