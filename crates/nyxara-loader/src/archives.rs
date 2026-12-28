@@ -1,6 +1,6 @@
 //! The changed archives in the folder `rpf`. They have the same places there as in the game's folder.
 
-use crate::journal::note;
+use nyxara_mods::journal::note;
 use std::collections::BTreeMap;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -78,7 +78,7 @@ fn place_of(path: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_mods::archives::*;
 
     #[test]
     fn places() {

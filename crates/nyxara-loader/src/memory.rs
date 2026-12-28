@@ -35,7 +35,7 @@ pub fn with_code_open<T>(address: usize, length: usize, change: impl FnOnce() ->
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_mods::memory::*;
 
     #[test]
     fn reads_only_what_is_there() {

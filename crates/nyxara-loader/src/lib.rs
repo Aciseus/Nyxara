@@ -13,6 +13,9 @@
 //! the changed archives and the log are in.
 #![cfg(windows)]
 
+// Every file names Nyxara's own code by the name of its crate, here too.
+extern crate self as nyxara_mods;
+
 mod archives;
 mod detour;
 mod image;
@@ -21,8 +24,8 @@ mod memory;
 mod opens;
 mod signature;
 
-use image::Image;
-use journal::note;
+use nyxara_mods::image::Image;
+use nyxara_mods::journal::note;
 use std::ffi::{c_void, OsString};
 use std::fs::File;
 use std::os::windows::ffi::OsStringExt;
@@ -234,7 +237,7 @@ fn words(line: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_mods::*;
 
     #[test]
     fn words_of_a_command_line() {

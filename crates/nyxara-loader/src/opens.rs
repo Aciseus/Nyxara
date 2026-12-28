@@ -2,10 +2,10 @@
 //! which it uses for everything that the game reads, so the functions themselves are replaced and not only what the game
 //! knows of them.
 
-use crate::archives::{self, Changed};
-use crate::detour::{self, Detour};
-use crate::journal::note;
-use crate::memory;
+use nyxara_mods::archives::{self, Changed};
+use nyxara_mods::detour::{self, Detour};
+use nyxara_mods::journal::note;
+use nyxara_mods::memory;
 use std::collections::BTreeMap;
 use std::marker::PhantomData;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
@@ -14,8 +14,8 @@ use windows_sys::core::{BOOL, PCWSTR};
 use windows_sys::Win32::Foundation::{GetLastError, SetLastError, GENERIC_ALL, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
 use windows_sys::Win32::Storage::FileSystem::{SetFilePointerEx, CREATEFILE2_EXTENDED_PARAMETERS, FILE_APPEND_DATA, FILE_CURRENT, FILE_WRITE_DATA};
-use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
 use windows_sys::Win32::System::IO::OVERLAPPED;
+use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
 
 /// What the game opens files with.
 pub const NAMES: [&str; 2] = ["CreateFileW", "CreateFile2"];

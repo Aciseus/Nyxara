@@ -7,8 +7,8 @@
 //! the rest <─────────────── its first instructions, jmp back     <- `original`
 //! ```
 
-use crate::memory;
 use iced_x86::{BlockEncoder, BlockEncoderOptions, Code, Decoder, DecoderOptions, FlowControl, Instruction, InstructionBlock};
+use nyxara_mods::memory;
 use std::ffi::c_void;
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::System::Diagnostics::Debug::{FlushInstructionCache, GetThreadContext, SetThreadContext, CONTEXT, CONTEXT_CONTROL_AMD64};
@@ -241,7 +241,7 @@ fn other_threads() -> Vec<HANDLE> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_mods::detour::*;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
     type Number = extern "system" fn(u64) -> u64;

@@ -1,9 +1,9 @@
 //! The game checks who made an archive before it takes it. A changed archive still has the signature of the old one, and
 //! nobody but the game's makers can give it a new one. So the game is made to skip this check, in memory only.
 
-use crate::image::Image;
-use crate::journal::note;
-use crate::memory;
+use nyxara_mods::image::Image;
+use nyxara_mods::journal::note;
+use nyxara_mods::memory;
 
 /// How the game decides whether to check. Bit 0 at `[rdx+8]` says that a device is trusted:
 /// `mov al,[rdx+8]; test al,1; sete dl; jmp`. With 0 in `dl` it does not check.

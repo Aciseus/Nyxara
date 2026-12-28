@@ -1,7 +1,7 @@
 //! What the loader needs to know about a program: where it starts, where it keeps the addresses of the functions that it
 //! uses, which parts of it are code and whether it is the game. It is read from its file or from memory.
 
-use crate::memory;
+use nyxara_mods::memory;
 use std::cell::RefCell;
 use std::fs::File;
 use std::ops::Range;
@@ -231,7 +231,7 @@ impl Image {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_mods::image::*;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 
     fn own() -> [Image; 2] {
