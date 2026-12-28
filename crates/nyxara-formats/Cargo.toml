@@ -12,7 +12,6 @@ testing = ["nyxara-core/testing"]
 
 [dependencies]
 nyxara-core.workspace = true
-anyhow.workspace = true
 flate2.workspace = true
 memmap2.workspace = true
 rayon.workspace = true
