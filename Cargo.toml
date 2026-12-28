@@ -1,0 +1,39 @@
+# Nyxara's Rust part: the app itself in src-tauri, everything it can do in crates. crates/README.md says what each one is for.
+[workspace]
+resolver = "2"
+members = ["crates/nyxara-core", "crates/nyxara-formats", "crates/nyxara-index", "crates/nyxara-engine", "crates/nyxara-loader", "crates/nyxara-manager", "src-tauri"]
+
+[workspace.package]
+version = "1.0.3"
+edition = "2021"
+license = "LicenseRef-Nyxara"  # proprietary, see LICENSE.md of Nyxara; parts by others are in crates/THIRD_PARTY_NOTICES.md
+repository = "https://github.com/Aciseus/Nyxara"
+publish = false
+
+[workspace.dependencies]
+nyxara-core = { path = "crates/nyxara-core" }
+nyxara-formats = { path = "crates/nyxara-formats" }
+nyxara-index = { path = "crates/nyxara-index" }
+nyxara-engine = { path = "crates/nyxara-engine" }
+nyxara-manager = { path = "crates/nyxara-manager" }
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+flate2 = "1"
+memmap2 = "0.9.12"
+rayon = "1.12.0"
+roxmltree = "0.21.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.10.9"
+
+[profile.release]
+opt-level = 3
+strip = true
+lto = "thin"
+panic = "unwind"
+
+[profile.dev.package."*"]
+opt-level = 2  # the libraries, so that a build for trying things out can still read a whole game
+
+[profile.dev.package.nyxara-core]
+opt-level = 2  # it looks through the whole program of the game for words
