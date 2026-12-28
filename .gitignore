@@ -1,8 +1,15 @@
-# Programs and files of the game never belong in this repository
-*.exe
-*.dll
-*.asi
-*.zip
-*.rpf
-*.ttpf
-__pycache__/
+/dist/
+/node_modules/
+target/
+/src-tauri/gen/
+/src-tauri/permissions/page.toml
+/Nyxara.exe
+data/
+*.log
+.idea/
+.vscode/
+*.swp
+*.swo
+Thumbs.db
+Desktop.ini
+.DS_Store
