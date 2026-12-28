@@ -11,9 +11,9 @@
 //! The program has more sets of tables than are needed. Which one decrypts shows with the first archive
 //! opened, and which one encrypts with the first encrypted file read: only the right one makes sense of it.
 
-use crate::bytes::Numbers;
-use crate::platform::{self, Platform, PLATFORMS, XBOX_SERIES};
-use anyhow::{bail, ensure, Context, Result};
+use nyxara_core::bytes::Numbers;
+use nyxara_core::error::{bail, ensure, Context, Result};
+use nyxara_core::platform::{self, Platform, PLATFORMS, XBOX_SERIES};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -249,7 +249,7 @@ impl Exe {
         }
         let search = |tables: &TableSet| {
             let mut plain = *block;
-            crate::crypto::cbc_decrypt(tables, key, &[0; 16], &mut plain);
+            nyxara_core::crypto::cbc_decrypt(tables, key, &[0; 16], &mut plain);
             let plain = u128::from_le_bytes(plain);
             let all = self.image.bytes.chunks_exact(16).map(|mix| u128::from_le_bytes(mix.try_into().unwrap()));
             all.map(|mix| (mix, plain ^ mix)).find(|(_, start)| list_of_chunks(*start)).map(|(mix, _)| mix.to_le_bytes())
@@ -318,7 +318,7 @@ fn list_of_chunks(start: u128) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_core::exe::*;
 
     /// A made-up program: read-only data from 0x140001000 on.
     fn program(data: &[u8]) -> Vec<u8> {

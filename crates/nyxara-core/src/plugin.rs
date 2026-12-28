@@ -18,8 +18,8 @@
 //! `convert(name, data)` and perhaps `back(name, original, data)`, each of which returns bytes. Such a file
 //! is only read, not run, until there is something to convert. Any other `.py` file is left alone.
 
-use crate::names::fits;
-use anyhow::{ensure, Context, Result};
+use nyxara_core::error::{ensure, Context, Result};
+use nyxara_core::names::fits;
 use serde_json::Value;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -55,7 +55,7 @@ impl Plugin {
         if self.back.is_empty() {
             return None;
         }
-        let kept = std::env::temp_dir().join(format!("nyxara-{}-{:016x}", std::process::id(), crate::hash::name64(name)));
+        let kept = std::env::temp_dir().join(format!("nyxara-{}-{:016x}", std::process::id(), nyxara_core::hash::name64(name)));
         let made = std::fs::write(&kept, original).with_context(|| format!("writing {}", kept.display())).and_then(|()| self.run(&self.back, name, file, Some(&kept)));
         let _ = std::fs::remove_file(&kept);
         Some(made)
@@ -150,7 +150,7 @@ pub fn load(folder: &Path) -> Vec<Plugin> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_core::plugin::*;
 
     /// A folder with these files, which is deleted afterwards.
     fn with_files(name: &str, files: &[(&str, &str)], test: impl FnOnce(&Path, Vec<Plugin>)) {

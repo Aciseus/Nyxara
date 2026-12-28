@@ -8,14 +8,14 @@
 //! The signature cannot be made anew. It stays, but it is no longer right: the game takes such an archive
 //! only from a mod loader that turns the check off.
 
-use crate::bytes::{pad, Numbers};
-use crate::exe::Exe;
-use crate::hash;
-use crate::rpf::{Archive, Chunk, Entry, Spot, PLACES};
-use crate::table::{self, holds, Holds, Lists, Table, COLUMN, HEADER};
-use anyhow::{bail, ensure, Context, Result};
-use flate2::write::{DeflateEncoder, ZlibEncoder};
 use flate2::Compression;
+use flate2::write::{DeflateEncoder, ZlibEncoder};
+use nyxara_core::bytes::{pad, Numbers};
+use nyxara_core::error::{bail, ensure, Context, Result};
+use nyxara_core::exe::Exe;
+use nyxara_core::hash;
+use nyxara_core::rpf::{Archive, Chunk, Entry, Spot, PLACES};
+use nyxara_core::table::{self, holds, Holds, Lists, Table, COLUMN, HEADER};
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::ops::Range;
@@ -152,7 +152,7 @@ fn values(table: &Table, file: usize) -> Result<Vec<Value>> {
         let mut list = |lead: usize| {
             let distance = bytes.u32_at(lead)?;
             bytes[lead..lead + 4].fill(0);
-            Ok::<_, anyhow::Error>(Leads::List { list: at + distance as usize, from: at })
+            Ok::<_, nyxara_core::error::Error>(Leads::List { list: at + distance as usize, from: at })
         };
         let leads = match holds(described.hash) {
             Some(Holds::ChunkList) => { list(0)?; Leads::Chunks(table.chunk_list(at)?) }
@@ -181,7 +181,7 @@ pub fn rebuild(exe: &Exe, archive: &Archive, changes: Vec<Change>, out: &mut dyn
     let Plan { mut table, mut items } = plan(exe, archive, changes)?;
     if archive.header.cipher() != 0 {
         let block = archive.source.bytes(archive.start + HEADER as u64, 16)?;
-        crate::seal::table(exe, &block.part(0)?, &mut table).with_context(|| format!("encrypting the table of contents of {}", archive.label))?;
+        nyxara_core::seal::table(exe, &block.part(0)?, &mut table).with_context(|| format!("encrypting the table of contents of {}", archive.label))?;
     }
     out.write_all(&table)?;
     let mut at = table.len() as u64;
@@ -559,8 +559,8 @@ pub fn empty_archive(path: &Path, columns: &[(u64, u16)]) {
 /// The table of such an archive, with `more` after its empty main part.
 fn empty_table(columns: &[(u64, u16)], more: &[u8]) -> Vec<u8> {
     let mut table = vec![0; HEADER];
-    table[..4].copy_from_slice(&crate::rpf::MAGIC);
-    table[0x19] = crate::platform::XBOX_SERIES.letter;
+    table[..4].copy_from_slice(&nyxara_core::rpf::MAGIC);
+    table[0x19] = nyxara_core::platform::XBOX_SERIES.letter;
     table[0x20..0x22].copy_from_slice(&(columns.len() as u16).to_le_bytes());
     table[0x2C..0x2E].copy_from_slice(&[1, 0xF]);
     for (hash, width) in columns {
@@ -580,9 +580,9 @@ fn empty_table(columns: &[(u64, u16)], more: &[u8]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::rpf::{Source, MAGIC};
-    use crate::verify::placement;
+    use nyxara_core::rpf::{Source, MAGIC};
+    use nyxara_core::verify::placement;
+    use nyxara_core::write::*;
     use std::sync::Arc;
 
     struct Held(Vec<u8>);

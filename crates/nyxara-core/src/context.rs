@@ -4,13 +4,13 @@
 //! A path into an archive starts with the archive's own and goes on with names of files in it, archives in archives
 //! included: `levels.rpf/vehicles.rpf/picador.zft`. A file without a known name goes by its hash in 16 digits.
 
-use anyhow::{bail, Result};
-use crate::exe::Exe;
-use crate::hash::name64;
-use crate::names::Names;
-use crate::plugin::{self, Plugin};
-use crate::rpf::{Archive, Entry};
-use crate::short::Short;
+use nyxara_core::error::{bail, Result};
+use nyxara_core::exe::Exe;
+use nyxara_core::hash::name64;
+use nyxara_core::names::Names;
+use nyxara_core::plugin::{self, Plugin};
+use nyxara_core::rpf::{Archive, Entry};
+use nyxara_core::short::Short;
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -63,8 +63,8 @@ impl Ctx {
 
     /// The names of the short hashes inside files: the words in the game's program, and what the list beside that of the names has.
     pub fn words(&self) -> Result<HashMap<u32, String>> {
-        let mut known = crate::names::program_words(&self.program)?;
-        for name in self.short.all(false) { known.entry(crate::hash::joaat(name)).or_insert_with(|| name.to_string()); }
+        let mut known = nyxara_core::names::program_words(&self.program)?;
+        for name in self.short.all(false) { known.entry(nyxara_core::hash::joaat(name)).or_insert_with(|| name.to_string()); }
         for (hash, name) in self.short.exact() { known.entry(hash).or_insert_with(|| name.to_string()); }
         Ok(known)
     }
@@ -214,7 +214,7 @@ pub fn is_rpf(file: &Path) -> bool {
 
 /// The files in `folder`, sorted, and if wanted those in the folders in it.
 pub fn files_in(folder: &Path, deep: bool) -> Result<Vec<PathBuf>> {
-    use anyhow::Context;
+    use nyxara_core::error::Context;
     let mut files = Vec::new();
     let mut folders = vec![folder.to_path_buf()];
     while let Some(folder) = folders.pop() {
@@ -277,7 +277,7 @@ pub fn claim(file: &Path, name: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_core::context::*;
     use std::path::Component;
 
     #[test]

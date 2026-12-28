@@ -1,11 +1,10 @@
 //! A look at an archive that needs nothing to be right: what its header says, whether its table of contents looks encrypted,
 //! and everything that is wrong with it. `rpf` opens good archives and has one error for a bad one; this has all it could find out.
 
-use crate::context::Ctx;
-use crate::platform;
-use crate::rpf::{Archive, Entry, Source, MAGIC};
-use crate::table::{Header, Table, HEADER};
-use crate::verify;
+use nyxara_core::context::Ctx;
+use nyxara_core::rpf::{Archive, Entry, Source, MAGIC};
+use nyxara_core::table::{Header, Table, HEADER};
+use nyxara_core::{platform, verify};
 use serde_json::{json, Value};
 use std::ops::Range;
 use std::path::Path;
@@ -137,8 +136,8 @@ pub struct Inspection {
 }
 
 impl Inspection {
-    pub fn file(ctx: &Ctx, path: &Path) -> anyhow::Result<Inspection> {
-        let (source, bytes) = crate::rpf::map(path)?;
+    pub fn file(ctx: &Ctx, path: &Path) -> nyxara_core::error::Result<Inspection> {
+        let (source, bytes) = nyxara_core::rpf::map(path)?;
         Ok(Inspection::of(ctx, path.file_name().unwrap_or_default().to_string_lossy().into_owned(), 0..bytes, source, path))
     }
 
@@ -220,8 +219,8 @@ pub fn entry_json(ctx: &Ctx, entry: &Entry) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::testing::{archive, ctx, Folder};
+    use nyxara_core::inspect::*;
+    use nyxara_core::testing::{archive, ctx, Folder};
 
     /// Numbers without a pattern.
     fn noise(count: usize) -> Vec<u8> {

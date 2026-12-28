@@ -1,19 +1,19 @@
 //! The game's archives (RPF9): the files in one, and their contents.
 
-use crate::bytes::Numbers;
-use crate::crypto::ctr_stripes;
-use crate::exe::{Exe, FOR_FILES};
-use crate::platform::{self, Platform};
-use crate::table::{self, Table, HEADER};
-use anyhow::{bail, ensure, Context, Result};
 use flate2::read::{DeflateDecoder, ZlibDecoder};
+use nyxara_core::bytes::Numbers;
+use nyxara_core::crypto::ctr_stripes;
+use nyxara_core::error::{bail, ensure, Context, Result};
+use nyxara_core::exe::{Exe, FOR_FILES};
+use nyxara_core::platform::{self, Platform};
+use nyxara_core::table::{self, Table, HEADER};
 use std::fs::File;
 use std::io::Read;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-pub use crate::table::Header;
+pub use nyxara_core::table::Header;
 
 /// What an archive starts with.
 pub const MAGIC: [u8; 4] = *b"9FPR";
@@ -178,7 +178,7 @@ const VIRTUAL: u32 = 0x7FFF_FFF0;
 
 impl Spot {
     pub fn read(column: u64, value: &[u8]) -> Result<Spot> {
-        let bits = |at: usize, count: u32| Ok::<u64, anyhow::Error>(value.u64_at(at)? & ((1 << count) - 1));
+        let bits = |at: usize, count: u32| Ok::<u64, nyxara_core::error::Error>(value.u64_at(at)? & ((1 << count) - 1));
         let short = |at: usize| value.u32_at(at).map(u64::from);
         let byte = |at: usize| value.get(at).copied().context("a place cut short");
         Ok(match column {
@@ -408,7 +408,7 @@ impl Archive {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_core::rpf::*;
 
     #[test]
     fn chunk_descriptions_keep_everything() {

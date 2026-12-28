@@ -4,7 +4,7 @@
 //! looked up by one byte of the old block; which table and which byte differs between the two directions
 //! and is written down once for each (`Route`).
 
-use crate::exe::{Key, TableSet};
+use nyxara_core::exe::{Key, TableSet};
 use std::iter::once;
 use std::ops::Range;
 
@@ -77,8 +77,8 @@ pub fn ctr_stripes(tables: &TableSet, key: &Key, iv: &[u8; 16], data: &mut [u8],
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use aes::cipher::{BlockEncrypt, KeyInit};
+    use nyxara_core::crypto::*;
 
     /// Tables of the game's shape that do plain AES-256 encryption with `key`, all taken from what the
     /// reference does to single blocks.

@@ -34,7 +34,7 @@ pub fn endings(word: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_core::kind::*;
 
     #[test]
     fn endings_have_a_sort_and_words_have_endings() {

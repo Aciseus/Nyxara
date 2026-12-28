@@ -6,10 +6,10 @@
 //! them, as many as the word has bits, so only one choice of steps gives it: the 32 x 32 bits are turned
 //! around once, and four lookups then tell the four bytes.
 
-use crate::bytes::Numbers;
-use crate::exe::{Exe, Key, TableSet, FOR_TABLES};
-use crate::table::{own_key, Header, HEADER};
-use anyhow::{ensure, Context, Result};
+use nyxara_core::bytes::Numbers;
+use nyxara_core::error::{ensure, Context, Result};
+use nyxara_core::exe::{Exe, Key, TableSet, FOR_TABLES};
+use nyxara_core::table::{own_key, Header, HEADER};
 
 type Bytes = [[u8; 256]; 16];
 
@@ -159,9 +159,9 @@ pub fn table(exe: &Exe, block: &[u8; 16], table: &mut [u8]) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::crypto::cbc_decrypt;
-    use crate::rpf::Archive;
+    use nyxara_core::crypto::cbc_decrypt;
+    use nyxara_core::rpf::Archive;
+    use nyxara_core::seal::*;
 
     /// Numbers that look random and are the same in every run.
     struct Dice(u64);

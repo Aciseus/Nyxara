@@ -3,12 +3,12 @@
 use std::io::ErrorKind;
 
 /// The error of Windows or the disk that is behind this one.
-pub fn cause(error: &anyhow::Error) -> Option<&std::io::Error> {
+pub fn cause(error: &nyxara_core::error::Error) -> Option<&std::io::Error> {
     error.chain().find_map(|cause| cause.downcast_ref())
 }
 
 /// The error in words, with what helps against it if that is known.
-pub fn explain(error: &anyhow::Error) -> String {
+pub fn explain(error: &nyxara_core::error::Error) -> String {
     const SHARING_VIOLATION: i32 = 32;
     const LOCK_VIOLATION: i32 = 33;
     let help = cause(error).and_then(|io| match (io.raw_os_error(), io.kind()) {
@@ -22,11 +22,11 @@ pub fn explain(error: &anyhow::Error) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_core::explain::*;
 
     #[test]
     fn errors_come_with_help() {
-        let said = |io: std::io::Error| explain(&anyhow::Error::from(io).context("writing x.rpf"));
+        let said = |io: std::io::Error| explain(&nyxara_core::error::Error::from(io).context("writing x.rpf"));
         assert!(said(ErrorKind::StorageFull.into()).contains("28.5 GB"));
         assert!(said(ErrorKind::PermissionDenied.into()).ends_with("has it open)"));
         assert!(said(ErrorKind::InvalidData.into()).starts_with("writing x.rpf: "));

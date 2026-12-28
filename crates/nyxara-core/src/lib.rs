@@ -13,6 +13,10 @@
 //! console, `plugin` runs the player's own converters, `explain` puts errors into words that help, and `bytes` is what the
 //! others are built on.
 
+// Every file names Nyxara's own code by the name of its crate, here too.
+extern crate self as nyxara_core;
+
+pub mod error;
 pub mod rpf;
 pub mod table;
 pub mod write;

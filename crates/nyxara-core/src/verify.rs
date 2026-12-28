@@ -2,14 +2,14 @@
 //! files lie where they can, whether the game could load its resources, and whether known names fit both
 //! hashes. If asked, every file is read as well.
 
-use crate::bytes::Numbers;
-use crate::exe::{Exe, Rsa};
-use crate::hash::joaat;
-use crate::names::Names;
-use crate::rpf::{Archive, Chunk, Entry};
-use crate::table::SIGNATURE_CHUNK;
-use anyhow::{ensure, Context, Result};
 use num_bigint::BigUint;
+use nyxara_core::bytes::Numbers;
+use nyxara_core::error::{ensure, Context, Result};
+use nyxara_core::exe::{Exe, Rsa};
+use nyxara_core::hash::joaat;
+use nyxara_core::names::Names;
+use nyxara_core::rpf::{Archive, Chunk, Entry};
+use nyxara_core::table::SIGNATURE_CHUNK;
 use rayon::prelude::*;
 use sha2::{Digest, Sha256};
 
@@ -130,7 +130,7 @@ pub fn archive(exe: &Exe, names: &Names, archive: &Archive, reader: Option<Reade
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_core::verify::*;
 
     #[test]
     fn a_signature_belongs_to_its_message() {

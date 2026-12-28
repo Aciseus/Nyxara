@@ -2,8 +2,8 @@
 //! of 32 bits fits by chance now and then, so each name is kept with where it comes from, and the best source wins.
 //! `nyxara-index` finds the names (`words.rs` there); this keeps them, in a list beside the one of file names.
 
-use crate::hash::{joaat, joaat_exact};
-use anyhow::{Context, Result};
+use nyxara_core::error::{Context, Result};
+use nyxara_core::hash::{joaat, joaat_exact};
 use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -167,8 +167,8 @@ pub fn is_no_chance(hits: usize, tried: u64, wanted: usize, space: u64) -> bool 
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::testing::Folder;
+    use nyxara_core::short::*;
+    use nyxara_core::testing::Folder;
 
     #[test]
     fn the_best_source_wins() {

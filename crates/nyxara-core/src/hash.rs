@@ -64,7 +64,7 @@ fn settle(word: u64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_core::hash::*;
 
     #[test]
     fn known_hashes() {

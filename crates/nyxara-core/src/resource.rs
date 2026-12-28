@@ -1,7 +1,7 @@
 //! Reading resources: files that the game loads as they are, so that their parts point at each other by address.
 //! The first block of such a file is loaded to one place, what follows it to another.
 
-use anyhow::{bail, Context, Result};
+use nyxara_core::error::{bail, Context, Result};
 
 /// Where the game's tools put the two blocks. The addresses in a file count from there.
 const FIRST_BLOCK: u64 = 0x5000_0000;
@@ -208,7 +208,7 @@ pub fn first_block(bytes: &[u8], ends: impl IntoIterator<Item = usize>) -> Optio
 /// Makes files for tests: a block of zeros to write values and addresses into.
 #[cfg(any(test, feature = "testing"))]
 pub mod making {
-    use super::FIRST_BLOCK;
+    use nyxara_core::resource::FIRST_BLOCK;
 
     pub trait Put {
         fn put(&mut self, at: usize, bytes: impl AsRef<[u8]>);
@@ -236,8 +236,8 @@ pub mod making {
 
 #[cfg(test)]
 mod tests {
-    use super::making::Put;
-    use super::*;
+    use nyxara_core::resource::*;
+    use nyxara_core::resource::making::Put;
 
     #[test]
     fn halves() {

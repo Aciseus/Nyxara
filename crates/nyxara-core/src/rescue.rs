@@ -4,10 +4,10 @@
 //!
 //! An archive that opens has all of this in its table, so nothing else in Nyxara guesses like this.
 
-use crate::resource::{self, Resource};
-use crate::rpf::MAGIC;
-use anyhow::Result;
 use flate2::{Decompress, FlushDecompress, Status};
+use nyxara_core::error::Result;
+use nyxara_core::resource::{self, Resource};
+use nyxara_core::rpf::MAGIC;
 use rayon::prelude::*;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -111,7 +111,7 @@ impl Rescued {
         let mut bytes = Vec::with_capacity(self.ends.last().copied().unwrap_or(0));
         let mut at = self.at.start;
         for _ in &self.ends {
-            let (taken, _) = chunk(&archive[at..], Some(&mut bytes)).ok_or_else(|| anyhow::anyhow!("the archive is another one now"))?;
+            let (taken, _) = chunk(&archive[at..], Some(&mut bytes)).ok_or_else(|| nyxara_core::error::anyhow!("the archive is another one now"))?;
             at = (at + taken).next_multiple_of(STEP);
         }
         let mut contents = Contents { first: 0, name: None, ending: None, missing: 0, bytes };
@@ -169,11 +169,11 @@ pub fn ending(contents: &[u8]) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::resource::making::Put;
-    use crate::rpf::{Archive, Chunk};
-    use crate::testing::{archive, ctx, Folder};
     use flate2::write::ZlibEncoder;
+    use nyxara_core::rescue::*;
+    use nyxara_core::resource::making::Put;
+    use nyxara_core::rpf::{Archive, Chunk};
+    use nyxara_core::testing::{archive, ctx, Folder};
     use std::io::Write;
 
     fn packed(bytes: &[u8]) -> Vec<u8> {

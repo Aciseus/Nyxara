@@ -5,7 +5,7 @@
 //! x and y, in an order that depends on the element's size (`pattern`). An element is a pixel, or a block
 //! of 4 x 4 pixels in the compressed formats.
 
-use anyhow::{Context, Result};
+use nyxara_core::error::{Context, Result};
 
 pub struct Platform {
     /// What the endings of resources start with; an archive has it in its header.
@@ -179,7 +179,7 @@ impl Platform {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_core::platform::*;
 
     #[test]
     fn platforms_by_letter() {

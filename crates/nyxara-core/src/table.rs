@@ -9,10 +9,10 @@
 //! A few values say how far behind them a list of numbers starts. All such lists of a section stand after
 //! its values, those of a column together.
 
-use crate::bytes::Numbers;
-use crate::crypto::cbc_decrypt;
-use crate::exe::{Exe, FOR_TABLES};
-use anyhow::{bail, ensure, Context, Result};
+use nyxara_core::bytes::Numbers;
+use nyxara_core::crypto::cbc_decrypt;
+use nyxara_core::error::{bail, ensure, Context, Result};
+use nyxara_core::exe::{Exe, FOR_TABLES};
 use std::collections::HashSet;
 use std::ops::Range;
 

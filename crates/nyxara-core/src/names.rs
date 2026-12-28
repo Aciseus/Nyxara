@@ -2,8 +2,8 @@
 //! on each line, and finds a file's name by its hash. The list is made from the player's own copy of the
 //! game: from the words in its files, and from what is made of known names and tried (`Pattern`).
 
-use crate::hash::{joaat, joaat_exact, name64};
-use anyhow::{Context, Result};
+use nyxara_core::error::{Context, Result};
+use nyxara_core::hash::{joaat, joaat_exact, name64};
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
@@ -270,7 +270,7 @@ pub fn program_words(program: &Path) -> Result<HashMap<u32, String>> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_core::names::*;
 
     fn all(mut make: impl FnMut(&mut dyn FnMut(&str))) -> Vec<String> {
         let mut found = Vec::new();

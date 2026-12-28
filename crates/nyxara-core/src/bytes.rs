@@ -1,6 +1,6 @@
 //! Little-endian numbers in a file's bytes. A place past the end is an error, not a panic.
 
-use anyhow::{Context, Result};
+use nyxara_core::error::{Context, Result};
 
 pub trait Numbers {
     fn part<const N: usize>(&self, at: usize) -> Result<[u8; N]>;
