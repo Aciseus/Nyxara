@@ -6,12 +6,15 @@
 //! eight pictures of 256 rows. Where in the row a point of the model is, the green of the first layer's map says. A surface
 //! says between which two numbers it is how much of a metal and how rough; the layer's other map has where between them.
 //!
+//! Some of these shaders have holes or can be seen through: grilles, the windows of helicopters, lettering. How much is there of
+//! them is in the alpha of the first layer's map.
+//!
 //! In a recipe, a feature gives a group of parts a channel, and another one gives the channel a colour and a surface.
 
-use super::recipe::{Data, Record};
-use crate::model::{self, Drawable, Finish, Geometry};
-use crate::picture;
-use crate::stores::Stores;
+use nyxara_formats::model::{self, drawn, Drawable, Finish, Geometry};
+use nyxara_formats::models::vehicle::recipe::{Data, Record};
+use nyxara_formats::picture;
+use nyxara_formats::stores::Stores;
 use rayon::prelude::*;
 use std::collections::HashMap;
 
@@ -89,6 +92,8 @@ const A_PART: u8 = 5;
 pub const PALETTE: u32 = 0x19DF_25D7;
 const PLACES: u32 = 0x3463_94EA;
 const MATTER: u32 = 0x2BB2_EDE8;
+/// Lettering and the like can have a picture of its colours.
+const PICTURE: u32 = 0xC8E8_C282;
 /// The palette of all vehicles, for a shader that names none.
 const COLUMNS: usize = 128;
 const ROWS: usize = 256;
@@ -194,7 +199,7 @@ impl<'l, 'a: 'l> Sources<'l, 'a> {
     /// Changes the colours and surfaces of the parts like the first recipe does.
     fn change(&self, vehicle: u32, colours: &mut [u32], surfaces: &mut [u32]) {
         let Some(recipe) = self.own.first(vehicle) else { return };
-        let features = self.features(recipe.names(super::recipe::PARTS));
+        let features = self.features(recipe.names(nyxara_formats::models::vehicle::recipe::PARTS));
         let of = |class: u32| features.iter().filter_map(move |feature| self.find(class, *feature));
         let groups: HashMap<u32, Vec<u8>> = of(class::OWN_GROUP).filter_map(|group| Some((group.get(member::GROUP)?, group.bytes(member::OWN_IDS)))).collect();
         // the last one that says something about a channel counts
@@ -262,10 +267,11 @@ impl Palette {
     }
 }
 
-/// Where in a row the points of a model are: one number for all of it, or a map.
+/// Where in a row the points of a model are: one number for all of it, or a map. If one can see through the model, `clear` says how
+/// much of it is there, from 0 to 1 or from 0 to 255.
 enum Places {
-    One(f32),
-    Map { width: usize, height: usize, green: Vec<u8> },
+    One { place: f32, clear: Option<f32> },
+    Map { width: usize, height: usize, green: Vec<u8>, clear: Option<Vec<u8>> },
 }
 
 /// The largest side of the pictures made for looking at a vehicle, which has many of them.
@@ -274,7 +280,7 @@ const MOST: usize = 1024;
 impl Places {
     fn mean(&self) -> f32 {
         match self {
-            Places::One(place) => *place,
+            Places::One { place, .. } => *place,
             Places::Map { green, .. } => green.iter().map(|place| f64::from(*place)).sum::<f64>() as f32 / green.len().max(1) as f32 / 255.0,
         }
     }
@@ -286,20 +292,24 @@ fn pixels(stores: &Stores, hash: Option<u64>) -> Option<(usize, usize, Vec<u8>)>
     (!colours).then_some((width as usize, height as usize, bytes))
 }
 
-fn places(map: Option<(usize, usize, Vec<u8>)>) -> Places {
-    let Some((width, height, bytes)) = map else { return Places::One(0.5) };
+/// `clear` is whether the map's alpha counts.
+fn places(map: Option<(usize, usize, Vec<u8>)>, clear: bool) -> Places {
+    let Some((width, height, bytes)) = map else { return Places::One { place: 0.5, clear: None } };
     if width.min(height) < 8 {
-        return Places::One(bytes.get(1).map_or(0.5, |green| f32::from(*green) / 255.0));
+        let number = |channel: usize| bytes.get(channel).map(|number| f32::from(*number) / 255.0);
+        return Places::One { place: number(1).unwrap_or(0.5), clear: number(3).filter(|_| clear) };
     }
     let step = (width.max(height) / MOST).max(1);
     let (wide, high) = (width / step, height / step);
     // the mean of a square of `step` points
-    let green = (0..wide * high).map(|at| {
-        let (x, y) = (at % wide * step, at / wide * step);
-        let sum: u32 = (0..step * step).map(|point| u32::from(bytes[4 * ((y + point / step) * width + x + point % step) + 1])).sum();
-        (sum / (step * step) as u32) as u8
-    }).collect();
-    Places::Map { width: wide, height: high, green }
+    let smaller = |channel: usize| -> Vec<u8> {
+        (0..wide * high).map(|at| {
+            let (x, y) = (at % wide * step, at / wide * step);
+            let sum: u32 = (0..step * step).map(|point| u32::from(bytes[4 * ((y + point / step) * width + x + point % step) + channel])).sum();
+            (sum / (step * step) as u32) as u8
+        }).collect()
+    };
+    Places::Map { width: wide, height: high, green: smaller(1), clear: clear.then(|| smaller(3)) }
 }
 
 /// The mean of a map's red and green, from 0 to 1.
@@ -340,21 +350,31 @@ pub fn paint(drawables: &mut [Drawable], contents: &[u8], first: usize, looks: &
             if of(PLACES).is_some_and(|map| stores.colours(map)) {
                 continue;
             }
+            let how = drawable.clear.get(shader).copied().unwrap_or(drawn::SOLID);
+            if how == drawn::UNSEEN || how == drawn::LAID && of(PICTURE).is_some() {
+                continue;
+            }
             let Some(palette) = palettes.entry(Some(palette)).or_insert_with(|| Palette::read(stores, Some(palette))) else { continue };
-            let places = places(pixels(stores, of(PLACES)));
+            let places = places(pixels(stores, of(PLACES)), how != drawn::SOLID);
             let matter = between(pixels(stores, of(MATTER)));
             drawable.finish.resize(drawable.diffuse.len(), None);
             drawable.diffuse[shader] = None;
             if stores.viewing {
                 split(drawable, shader, looks, palette, &places, matter, of(PLACES).unwrap_or(0), stores);
             } else {
-                tint(drawable, shader, looks, palette, places.mean(), matter);
+                tint(drawable, shader, looks, palette, &places, matter, of(PLACES).unwrap_or(0), stores);
             }
         }
     }
 }
 
-/// Gives each look a shader. Where a row of the palette runs over a map, it gets a picture too.
+/// The number of a picture that is made of a map: with a row of the palette, or white and only as clear as the map says.
+fn number(map: u64, row: Option<(u8, u8)>, clear: bool) -> u64 {
+    let what = row.map_or(0x1_0000, |(page, row)| u64::from(page) << 8 | u64::from(row)) | u64::from(clear) << 17 | 0x5E00_0000;
+    (map ^ what).wrapping_mul(0x0100_0000_01B3).rotate_left(23) ^ map
+}
+
+/// Gives each look a shader. Where a row of the palette runs over a map, or where one can see through it, it gets a picture too.
 #[allow(clippy::too_many_arguments)]
 fn split(drawable: &mut Drawable, shader: usize, looks: &Looks, palette: &Palette, places: &Places, matter: [f32; 2], map: u64, stores: &mut Stores) {
     let mut slots: Vec<(Look, usize)> = Vec::new();
@@ -394,21 +414,28 @@ fn split(drawable: &mut Drawable, shader: usize, looks: &Looks, palette: &Palett
     for (look, slot) in slots {
         let mut finish = look.finish(palette, mean, matter);
         drawable.diffuse[slot] = None;
-        if let (Colour::Row { page, row }, Places::Map { .. }) = (look.colour, places) {
-            let hash = (map ^ (u64::from(page) << 8 | u64::from(row) | 0x5E00_0000)).wrapping_mul(0x0100_0000_01B3).rotate_left(23) ^ map;
-            finish.colour = [1.0; 4];
-            drawable.diffuse[slot] = Some(hash);
-            if !stores.made(hash) {
-                to_make.push((hash, palette.row(page, row)));
+        let row = if let Colour::Row { page, row } = look.colour { Some((page, row)) } else { None };
+        match places {
+            Places::One { clear, .. } => finish.colour[3] = clear.unwrap_or(1.0),
+            Places::Map { clear, .. } if row.is_some() || clear.is_some() => {
+                let hash = number(map, row, clear.is_some());
+                if row.is_some() {
+                    finish.colour = [1.0; 4];
+                }
+                drawable.diffuse[slot] = Some(hash);
+                if !stores.made(hash) && !to_make.iter().any(|(made, _)| *made == hash) {
+                    to_make.push((hash, row.map_or_else(|| vec![[255; 3]; COLUMNS], |(page, row)| palette.row(page, row))));
+                }
             }
+            Places::Map { .. } => {}
         }
         drawable.finish[slot] = Some(finish);
     }
-    if let Places::Map { width, height, green } = places {
+    if let Places::Map { width, height, green, clear } = places {
         let made: Vec<_> = to_make.into_par_iter().filter_map(|(hash, row)| {
-            let bytes: Vec<u8> = green.iter().flat_map(|place| {
+            let bytes: Vec<u8> = green.iter().enumerate().flat_map(|(at, place)| {
                 let [red, green, blue] = row[*place as usize * (COLUMNS - 1) / 255];
-                [red, green, blue, 255]
+                [red, green, blue, clear.as_ref().map_or(255, |clear| clear[at])]
             }).collect();
             Some((hash, picture::quick_png(*width as u32, *height as u32, &bytes).ok()?))
         }).collect();
@@ -418,9 +445,11 @@ fn split(drawable: &mut Drawable, shader: usize, looks: &Looks, palette: &Palett
     }
 }
 
-/// Gives each vertex the colour of its part, and the shader how most of its parts are.
-fn tint(drawable: &mut Drawable, shader: usize, looks: &Looks, palette: &Palette, place: f32, matter: [f32; 2]) {
-    let finishes: Vec<Finish> = looks.iter().map(|look| look.finish(palette, place, matter)).collect();
+/// Gives each vertex the colour of its part, and the shader how most of its parts are. What one can see through gets a white picture
+/// that says how much.
+#[allow(clippy::too_many_arguments)]
+fn tint(drawable: &mut Drawable, shader: usize, looks: &Looks, palette: &Palette, places: &Places, matter: [f32; 2], map: u64, stores: &mut Stores) {
+    let finishes: Vec<Finish> = looks.iter().map(|look| look.finish(palette, places.mean(), matter)).collect();
     let mut count = [0usize; 256];
     for geometry in drawable.geometries.iter().filter(|geometry| geometry.shader == shader) {
         geometry.marks.iter().for_each(|mark| count[mark[3] as usize] += 1);
@@ -430,12 +459,27 @@ fn tint(drawable: &mut Drawable, shader: usize, looks: &Looks, palette: &Palette
     for geometry in drawable.geometries.iter_mut().filter(|geometry| geometry.shader == shader && !one) {
         geometry.tints = geometry.marks.iter().map(|mark| std::array::from_fn(|channel| finishes[mark[3] as usize].colour[channel])).collect();
     }
-    drawable.finish[shader] = Some(if one { finishes[most] } else { Finish { colour: [1.0; 4], ..finishes[most] } });
+    let mut finish = if one { finishes[most] } else { Finish { colour: [1.0; 4], ..finishes[most] } };
+    match places {
+        Places::One { clear, .. } => finish.colour[3] = clear.unwrap_or(1.0),
+        Places::Map { width, height, clear: Some(clear), .. } => {
+            let hash = number(map, None, true);
+            if !stores.made(hash) {
+                let bytes: Vec<u8> = clear.iter().flat_map(|clear| [255, 255, 255, *clear]).collect();
+                if let Ok(png) = picture::quick_png(*width as u32, *height as u32, &bytes) {
+                    stores.make(hash, png);
+                }
+            }
+            drawable.diffuse[shader] = Some(hash);
+        }
+        Places::Map { .. } => {}
+    }
+    drawable.finish[shader] = Some(finish);
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_formats::models::vehicle::colours::*;
 
     #[test]
     fn a_colour_is_the_same_as_light_and_back() {
@@ -466,9 +510,41 @@ mod tests {
 
     #[test]
     fn places_come_from_the_green_of_a_map() {
-        assert_eq!((places(None).mean(), between(None)), (0.5, [0.5; 2]));
+        assert_eq!((places(None, true).mean(), between(None)), (0.5, [0.5; 2]));
         let map = [[0u8, 51, 0, 255], [255, 153, 0, 255]].concat().repeat(32);
-        assert!((places(Some((8, 8, map.clone()))).mean() - 0.4).abs() < 1e-6);
+        assert!((places(Some((8, 8, map.clone())), false).mean() - 0.4).abs() < 1e-6);
         assert_eq!(between(Some((8, 8, map))), [0.5, 0.4]);
+    }
+
+    /// A grille: its colours come from its parts, its holes from the alpha of its map.
+    #[test]
+    fn holes_come_from_the_alpha_of_a_map() {
+        let bytes = [[0u8, 0, 0, 255], [0, 255, 0, 0]].concat().repeat(32);
+        let read = |clear: bool| places(Some((8, 8, bytes.clone())), clear);
+        assert!(matches!(read(false), Places::Map { clear: None, .. }));
+        assert!(matches!(places(Some((4, 4, vec![0, 0, 0, 51])), true), Places::One { clear: Some(clear), .. } if clear == 0.2));
+
+        let mut page = vec![0; 4 * COLUMNS * ROWS];
+        page[..4].copy_from_slice(&[9, 8, 7, 0]);
+        let palette = Palette(vec![page]);
+        let look = |colour| Look { colour, metal: [0; 2], rough: [0; 2] };
+        let looks: Looks = (0..256).map(|part| look(if part == 1 { Colour::Row { page: 0, row: 0 } } else { Colour::Light([255, 0, 0]) })).collect();
+        let shape = |part: u8| Geometry { marks: vec![[0, 0, 0, part]; 3], positions: vec![[0.0; 3]; 3], indices: vec![0, 1, 2], ..Default::default() };
+        let drawable = || Drawable { geometries: vec![shape(1), shape(2)], diffuse: vec![Some(5)], clear: vec![drawn::HOLES], finish: vec![None], ..Default::default() };
+        let pixels = |stores: &mut Stores, hash: Option<u64>| picture::Picture::read(&stores.png(hash.unwrap()).unwrap()).unwrap().rgba()[..8].to_vec();
+
+        // to look at it, each part has a picture: one with a row of the palette, and a white one that its colour goes over
+        let (mut one, mut stores) = (drawable(), Stores::default());
+        split(&mut one, 0, &looks, &palette, &read(true), [0.0; 2], 77, &mut stores);
+        assert_eq!((one.clear.clone(), one.finish[1].unwrap().colour), (vec![drawn::HOLES; 2], [1.0, 0.0, 0.0, 1.0]));
+        assert_eq!((pixels(&mut stores, one.diffuse[0]), pixels(&mut stores, one.diffuse[1])), (vec![9, 8, 7, 255, 0, 0, 0, 0], vec![255, 255, 255, 255, 255, 255, 255, 0]));
+        // in a file for other programs, each vertex has its colour, and one picture has the holes
+        let (mut one, mut stores) = (drawable(), Stores::default());
+        tint(&mut one, 0, &looks, &palette, &read(true), [0.0; 2], 77, &mut stores);
+        assert_eq!((one.geometries[1].tints[0], pixels(&mut stores, one.diffuse[0])), ([1.0, 0.0, 0.0], vec![255, 255, 255, 255, 255, 255, 255, 0]));
+        // a solid part has neither
+        tint(&mut one, 0, &looks, &palette, &read(false), [0.0; 2], 77, &mut Stores::default());
+        assert_eq!(one.finish[0].unwrap().colour[3], 1.0);
+        assert_ne!((number(77, None, true), number(77, Some((0, 0)), true)), (number(77, None, false), number(77, Some((0, 0)), false)));
     }
 }

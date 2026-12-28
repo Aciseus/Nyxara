@@ -1,8 +1,8 @@
 //! The bones of a drawable. A skeleton has a list of bones with 80 bytes each and a list of matrices, in the same order.
 
-use super::{Bone, Geometry};
-use crate::resource::Resource;
-use anyhow::{ensure, Context, Result};
+use nyxara_core::error::{ensure, Context, Result};
+use nyxara_core::resource::Resource;
+use nyxara_formats::models::model::{Bone, Geometry};
 
 const BONE: usize = 0x50;
 

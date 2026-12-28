@@ -1,10 +1,10 @@
 //! People are made of parts, each in a file of its own: head, hands, hair, clothes. The parts only name the bones they
 //! follow, and the skeleton is in yet another file. Skin has no colour in its file either.
 
-use super::{Bone, Drawable};
-use crate::resource::value;
-use anyhow::{ensure, Context, Result};
+use nyxara_core::error::{ensure, Context, Result};
 use nyxara_core::hash::name64;
+use nyxara_core::resource::value;
+use nyxara_formats::models::model::{Bone, Drawable};
 use std::collections::HashMap;
 
 /// The top bone of the face, and the bone of the head that it belongs to. No part says so, but in the few files that have

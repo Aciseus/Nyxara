@@ -1,15 +1,17 @@
 //! The shaders of a drawable: which kind each is and which textures it has. A shader has a list of its values, the textures
 //! first: the hash of what a value is for, and its place among the shader's addresses of textures.
 
-use super::search::search;
-use super::{open, Drawable, NO_TEXTURE};
-use crate::resource::Resource;
-use crate::stores::Stores;
-use anyhow::Result;
+use nyxara_core::error::Result;
+use nyxara_core::resource::Resource;
+use nyxara_formats::models::model::search::search;
+use nyxara_formats::models::model::{drawn, open, Drawable, NO_TEXTURE};
+use nyxara_formats::stores::Stores;
+use nyxara_formats::surface::id;
 
-/// What a shader's textures are for: its colours (`DiffuseTex`) and its normals (`BumpTex`).
+/// What a shader's textures are for: its colours (`DiffuseTex`), and its normals (`BumpTex`, or `Lyr0NormalTex` where a shader
+/// has several layers, the first of which is shown).
 const COLOURS: u32 = 0xC8E8_C282;
-const NORMALS: u32 = 0x1E77_BF4C;
+const NORMALS: [u32; 2] = [0x1E77_BF4C, 0x84C6_9350];
 /// The shaders of the ground have no colours of their own: they lay a picture of the whole tile as seen from above over
 /// four layers of ground that repeat. These are that picture and the first of the layers.
 const GROUND: [u32; 2] = [0x3FB7_964F, 0x32B9_DF09];
@@ -17,12 +19,27 @@ const GROUND: [u32; 2] = [0x3FB7_964F, 0x32B9_DF09];
 /// the ground. The names behind these hashes are unknown; looking at the pictures showed what they are.
 const INSTEAD: [u32; 4] = [0x3463_94EA, 0x7D4F_12E2, GROUND[0], GROUND[1]];
 
+/// Where wipers clean a windscreen, and the lid that keeps the water out of a boat. The game needs these shapes and never shows them.
+const HELPERS: [u32; 2] = [id("windshield_wipermask"), id("vehicle_water_stencil")];
+
+/// When the game draws a shader, a bit for each: with the solid surfaces, with what one can see through, with what lies on other
+/// surfaces, with what has holes, and with the water.
+mod pass {
+    pub const SOLID: u8 = 0x01;
+    pub const SHEER: u8 = 0x02;
+    pub const LAID: u8 = 0x04;
+    pub const HOLES: u8 = 0x08;
+    pub const WATER: u8 = 0x40;
+}
+
 #[derive(Default)]
 pub struct Shader {
     /// The hash of its name.
     pub name: u32,
     /// What each texture is for, and its hash; None if the shader has room for one but none is given.
     pub textures: Vec<(u32, Option<u64>)>,
+    /// The bits of `pass`. Without any, nothing is known.
+    pub passes: u8,
 }
 
 /// Which texture is given at place `number` in a shader's list at `list`.
@@ -41,7 +58,7 @@ impl Shader {
             // the place is given in bytes of a list with half as long rows
             (0..count).map_while(row).map(|[what, place]| (what, texture(file, list, place as usize / 4))).collect()
         });
-        Shader { name: file.get(at).unwrap_or(0), textures }
+        Shader { name: file.get(at).unwrap_or(0), textures, passes: file.get(at + 0x3C).unwrap_or(0) }
     }
 
     fn find(&self, what: u32) -> Option<u64> {
@@ -56,7 +73,23 @@ impl Shader {
     }
 
     pub fn normals(&self) -> Option<u64> {
-        self.find(NORMALS)
+        NORMALS.iter().find_map(|what| self.find(*what))
+    }
+
+    /// How it is drawn, as `drawn` has it.
+    pub fn drawn(&self) -> u8 {
+        let has = |bit: u8| self.passes & bit != 0;
+        match self.passes {
+            _ if HELPERS.contains(&self.name) => drawn::UNSEEN,
+            0 => drawn::SOLID,
+            _ if has(pass::WATER) => drawn::SHEER,
+            _ if has(pass::LAID) => drawn::LAID,
+            _ if has(pass::SHEER) => drawn::SHEER,
+            _ if has(pass::HOLES) => drawn::HOLES,
+            _ if has(pass::SOLID) => drawn::SOLID,
+            // only for shadows, or for places where something else is left out
+            _ => drawn::UNSEEN,
+        }
     }
 
     fn given(&self) -> Vec<(u32, u64)> {

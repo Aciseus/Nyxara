@@ -4,19 +4,22 @@
 //! - what a plugin takes, as the plugin makes it;
 //! - game data, menus and other data as XML, texts and effects as JSON, scripts as a listing;
 //! - textures as PNG; as DDS where PNG cannot show them, and where it is asked for;
-//! - sounds as Opus in Ogg, or WAV if they are stored without compression;
-//! - models, collisions and navigation meshes as glTF, the height map as PNG.
+//! - sounds as Opus in Ogg, or WAV if they are stored without compression; what is said about them as JSON;
+//! - models, collisions and navigation meshes as glTF, the height map as PNG; models as OBJ where it is asked for;
+//! - the fonts of a menu's movie as TrueType, networks of movements and the list of material presets as JSON;
+//! - the times of a film's subtitles as SRT, beside their XML.
 
 use nyxara_core::context::{claim, safe};
-use nyxara_core::short::{Kind, Short};
-use crate::looks::{self, Source};
-use crate::model::{Drawable, Extras};
-use crate::pso::{self, Words};
-use crate::texture::{self, Texture};
-use crate::{awc, bound, dds, fxdb, heightmap, model, navmesh, rbf, script, shapes, surface, texttable, ttpf, vehicle, Ctx, NoEntry};
-use anyhow::{ensure, Context, Result};
+use nyxara_core::error::{ensure, Context, Result};
 use nyxara_core::names::fits;
 use nyxara_core::rpf::{Archive, Entry};
+use nyxara_core::short::{Kind, Short};
+use nyxara_core::{Ctx, NoEntry};
+use nyxara_formats::looks::{self, Source};
+use nyxara_formats::model::{Drawable, Extras};
+use nyxara_formats::pso::{self, Words};
+use nyxara_formats::texture::{self, Texture};
+use nyxara_formats::{audio::meta, awc, back, bound, dds, font, fxdb, heightmap, model, navmesh, network, presets, rbf, script, shapes, subtitles, surface, texttable, ttpf, vehicle};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -33,6 +36,12 @@ pub struct Options {
     /// Textures as DDS files with all their levels, which a mod can have as they are
     #[arg(long)]
     pub dds: bool,
+    /// Models as OBJ with their pictures, for programs that do not open glTF. Bones and movements are left out
+    #[arg(long, conflicts_with = "join")]
+    pub obj: bool,
+    /// Only what a mod can have changed and Nyxara can put back into the game's file, such as XML and textures
+    #[arg(long, conflicts_with_all = ["join", "obj"])]
+    pub editable: bool,
     /// Put all models of the archive with such names into one glTF file, on the bones of --skeleton. It can be given
     /// several times, and a path before the name leads to another archive: "peds.rpf/hand*.zdd"
     #[arg(long, value_name = "NAMES", requires = "skeleton", conflicts_with_all = ["recursive", "dds"])]
@@ -58,8 +67,9 @@ impl std::fmt::Display for NotRead {
 impl std::error::Error for NotRead {}
 
 /// The endings of the files this writes, and how the report calls them.
-const FORMS: [(&str, &str); 8] =
-    [("xml", "XML"), ("json", "JSON"), ("png", "PNG"), ("dds", "DDS"), ("opus", "Opus"), ("wav", "WAV"), ("glb", "glTF"), ("asm", "script listings")];
+const FORMS: [(&str, &str); 11] = [
+    ("xml", "XML"), ("json", "JSON"), ("png", "PNG"), ("dds", "DDS"), ("opus", "Opus"), ("wav", "WAV"), ("glb", "glTF"), ("obj", "OBJ"), ("ttf", "fonts"), ("srt", "subtitles"), ("asm", "script listings"),
+];
 
 /// Writes the files and counts them.
 #[derive(Default)]
@@ -81,7 +91,7 @@ impl Output {
         Ok(())
     }
 
-    fn missed(&mut self, name: &str, error: &anyhow::Error) {
+    fn missed(&mut self, name: &str, error: &nyxara_core::error::Error) {
         eprintln!("{name}: {error:#}");
         match error.downcast_ref::<NotRead>() {
             Some(NotRead(sort)) => {
@@ -135,6 +145,8 @@ struct Job<'a> {
     game: Option<&'a Path>,
     words: Words<'a>,
     dds: bool,
+    obj: bool,
+    editable: bool,
 }
 
 impl Job<'_> {
@@ -146,13 +158,30 @@ impl Job<'_> {
             out.plugin += 1;
             return Ok(());
         }
+        let target = back::Target { plugins: &self.ctx.plugins, platform: self.ctx.exe.platform, name, contents, first: first as u64 };
+        if self.editable && !target.comes_back() {
+            out.skipped += 1;
+            return Ok(());
+        }
         let is_type = |ending: &str| first > 0 && name.ends_with(&self.ctx.exe.platform.ext(ending));
         match contents {
             [b'P', b'S', b'I', b'N', ..] => out.save(to, "xml", pso::in_words(contents, self.words)?.as_bytes()),
             [b'A', b'D', b'A', b'T', ..] => sounds(&self.ctx.short, contents, to, out),
             _ if script::is_program(contents) => out.save(to, "asm", script::Script::read(contents)?.listing(script::Natives::usual())?.as_bytes()),
             _ if fxdb::is_fxdb(contents) => out.save(to, "json", &serde_json::to_vec_pretty(&fxdb::to_json(contents, self.words)?)?),
-            _ if contents.starts_with(rbf::MAGIC) => out.save(to, "xml", rbf::to_xml(contents)?.as_bytes()),
+            _ if contents.starts_with(rbf::MAGIC) => {
+                if let Some((_, lines)) = subtitles::read(contents)?.filter(|film| !self.editable && !film.1.is_empty()) {
+                    out.save(to, "srt", subtitles::to_srt(&lines, |_| None).as_bytes())?;
+                }
+                out.save(to, "xml", rbf::to_xml(contents)?.as_bytes())
+            }
+            _ if presets::is_one(contents) => out.save(to, "json", &serde_json::to_vec_pretty(&presets::to_json(contents)?)?),
+            _ if network::is_one(contents) => out.save(to, "json", &serde_json::to_vec_pretty(&network::to_json(contents, self.words)?)?),
+            _ if meta::is_one(contents) => {
+                let waves = |hash: u32| self.ctx.short.get(hash, Kind::Sound).map(str::to_string);
+                out.save(to, "json", &serde_json::to_vec_pretty(&meta::to_json(contents, self.words, &waves)?)?)
+            }
+            _ if font::is_movie(contents) => fonts(contents, name, to, out),
             _ if texttable::is_table(contents) => self.data(contents, first, to, out),
             _ if is_type("td") => self.dictionary(contents, name, first, to, only, out),
             _ if is_type("vert") => self.model(model::vertex_sets(contents, first)?, contents, name, first, to, out),
@@ -225,6 +254,15 @@ impl Job<'_> {
             drawables.extend(wheels);
         }
         let stem = name.rsplit('/').next().unwrap_or(name);
+        if self.obj {
+            // its three sorts of files name each other, so they get a folder of their own
+            std::fs::create_dir_all(to)?;
+            for (file, bytes) in looks::obj(self.ctx, self.game, stem, drawables, Some(Source { contents, first, own })) {
+                std::fs::write(to.join(&file), bytes).with_context(|| format!("writing {file}"))?;
+            }
+            *out.made.entry("obj").or_default() += 1;
+            return Ok(());
+        }
         out.save(to, "glb", &looks::glb_with(self.ctx, self.game, stem, drawables, self.words, Some(Source { contents, first, own }), &Extras { all: true, ..Extras::default() })?)
     }
 }
@@ -257,8 +295,20 @@ fn sounds(short: &Short, contents: &[u8], to: &Path, out: &mut Output) -> Result
     }
     match unknown {
         None => Ok(()),
-        Some(codec) => Err(anyhow::Error::new(NotRead("sounds of other codecs than Opus and PCM")).context(format!("a sound has the codec {codec}"))),
+        Some(codec) => Err(nyxara_core::error::Error::new(NotRead("sounds of other codecs than Opus and PCM")).context(format!("a sound has the codec {codec}"))),
     }
+}
+
+/// The fonts of a movie, each a file in a folder of the movie's name.
+fn fonts(contents: &[u8], name: &str, to: &Path, out: &mut Output) -> Result<()> {
+    let fonts = font::read(contents)?;
+    if fonts.is_empty() { out.skipped += 1; }
+    for font in fonts {
+        let file = to.join(safe(&font.title()).replace('/', "_"));
+        let saved = claim(&file, &format!("{name}/{}", font.title())).and_then(|()| out.save(&file, "ttf", &font.ttf()?));
+        if let Err(error) = saved { out.missed(&format!("{name}/{}", font.title()), &error); }
+    }
+    Ok(())
 }
 
 /// A texture's name without the ending that says which form is wanted, and whether that is DDS.
@@ -305,7 +355,7 @@ pub fn run(ctx: &Ctx, options: &Options) -> Result<()> {
     }
 
     // a path can go on into a dictionary, to one of its textures
-    let dictionary = |error: anyhow::Error| match last {
+    let dictionary = |error: nyxara_core::error::Error| match last {
         Some((path, texture)) if error.is::<NoEntry>() && path.to_ascii_lowercase().ends_with(&ctx.exe.platform.ext("td")) => match ctx.open(path) {
             Ok((archive, Some(entry))) => Ok((archive, Some(entry), Some(wanted_form(texture)))),
             _ => Err(error),
@@ -316,7 +366,7 @@ pub fn run(ctx: &Ctx, options: &Options) -> Result<()> {
 
     let known = ctx.words()?;
     let words = |hash: u32| known.get(&hash).cloned();
-    let job = Job { ctx, game: ctx.program.parent(), words: &words, dds: options.dds || texture.is_some_and(|texture| texture.1) };
+    let job = Job { ctx, game: ctx.program.parent(), words: &words, dds: options.dds || texture.is_some_and(|texture| texture.1), obj: options.obj, editable: options.editable };
     if let Some(skeleton) = &options.skeleton {
         ensure!(entry.is_none(), "--join needs an archive, and {path} is a file");
         join(&job, archive, &options.join, skeleton, &options.out, &mut out)?;
@@ -464,15 +514,15 @@ fn join(job: &Job, archive: Archive, patterns: &[String], skeleton: &str, to: &P
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_formats::convert::*;
 
     #[test]
     fn what_cannot_be_read_yet_is_no_failure() {
         let mut out = Output::default();
-        out.missed("a", &anyhow::Error::new(NotRead("such files")).context("about a"));
+        out.missed("a", &nyxara_core::error::Error::new(NotRead("such files")).context("about a"));
         assert_eq!((out.skipped, out.failed, out.not_read["such files"]), (1, 0, 1));
         assert!(out.report(true).is_ok());
-        out.missed("b", &anyhow::anyhow!("broken"));
+        out.missed("b", &nyxara_core::error::anyhow!("broken"));
         assert_eq!((out.skipped, out.failed), (1, 1));
         assert!(out.report(false).is_err());
     }
@@ -493,12 +543,12 @@ mod tests {
     #[test]
     #[ignore = "reads the game: NYXARA_GAME_DIR=<folder> cargo test --release -- --ignored"]
     fn one_texture_of_a_dictionary() {
-        let Some((folder, mut ctx)) = crate::tests::game() else { return };
+        let Some((folder, mut ctx)) = nyxara_core::testing::game() else { return };
         ctx.program = folder.join("game_scarlett_master.exe");
         let out = std::env::temp_dir().join(format!("nyxara-texture-{}", std::process::id()));
         let convert = |texture: &str| {
             let path = format!("{}/textures.rpf/textures/ui/ui_pausemenu.rpf/pausemenu_textures.ztd/{texture}", folder.display());
-            run(&ctx, &Options { path, out: out.clone(), recursive: false, dds: false, join: Vec::new(), skeleton: None, worn: 0 })
+            run(&ctx, &Options { path, out: out.clone(), recursive: false, dds: false, obj: false, editable: false, join: Vec::new(), skeleton: None, worn: 0 })
         };
         convert("index_map").unwrap();
         convert("INDEX_SETTINGS.dds").unwrap();
@@ -516,7 +566,7 @@ mod tests {
     fn all_textures_of_the_game() {
         use rayon::prelude::*;
         use std::sync::Mutex;
-        let Some((folder, ctx)) = crate::tests::game() else { return };
+        let Some((folder, ctx)) = nyxara_core::testing::game() else { return };
         let part = std::env::var("NYXARA_PART").unwrap_or_default();
         let step: usize = std::env::var("NYXARA_STEP").ok().and_then(|step| step.parse().ok()).unwrap_or(20);
         let out = Mutex::new(Output::default());

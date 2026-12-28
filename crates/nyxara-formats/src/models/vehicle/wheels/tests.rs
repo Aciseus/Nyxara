@@ -1,6 +1,6 @@
-use super::super::recipe::Attachment;
-use super::*;
-use crate::resource::making::{floats, Put};
+use nyxara_core::resource::making::{floats, Put};
+use nyxara_formats::models::vehicle::recipe::Attachment;
+use nyxara_formats::models::vehicle::wheels::*;
 use std::f32::consts::PI;
 
 const LEFT: &str = "wheel_lf";

@@ -1,11 +1,11 @@
 //! Puts rims and tyres on a vehicle: how large they are, how they are turned, and where they go. The sizes are worked out
 //! like the game does it, from the vehicle's collision shapes and from the changes that its recipe makes.
 
-use super::recipe::{Change, Part, Recipe};
-use crate::model::vertices::{bounds, unit};
-use crate::model::{Bone, Drawable, Geometry};
-use crate::resource::Resource;
 use nyxara_core::hash::joaat;
+use nyxara_core::resource::Resource;
+use nyxara_formats::model::vertices::{bounds, unit};
+use nyxara_formats::model::{Bone, Drawable, Geometry};
+use nyxara_formats::models::vehicle::recipe::{Change, Part, Recipe};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Axle {

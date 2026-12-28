@@ -13,11 +13,11 @@ mod boxes;
 mod reader;
 mod write;
 
-use crate::model::gltf::{bone_name, material_name, turned};
-use crate::model::search::search;
-use crate::model::vertices::{bounds, Vertices};
-use crate::model::{self, Drawable, Geometry};
-use anyhow::{bail, ensure, Context, Result};
+use nyxara_core::error::{bail, ensure, Context, Result};
+use nyxara_formats::model::gltf::{bone_name, material_name, turned};
+use nyxara_formats::model::search::search;
+use nyxara_formats::model::vertices::{bounds, Vertices};
+use nyxara_formats::model::{self, Drawable, Geometry};
 use reader::{Given, Shape};
 use std::collections::{BTreeMap, HashMap, HashSet};
 

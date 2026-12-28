@@ -1,8 +1,8 @@
 //! Reads what a glTF file (`.glb`) says about shapes and skeletons, whichever program has written it.
 
-use crate::model::vertices::unit;
-use crate::resource::{value, Cursor};
-use anyhow::{bail, ensure, Context, Result};
+use nyxara_core::error::{bail, ensure, Context, Result};
+use nyxara_core::resource::{value, Cursor};
+use nyxara_formats::model::vertices::unit;
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -142,7 +142,7 @@ impl<'a> Given<'a> {
         ensure!(items == N, "list {accessor} has {items} numbers a vertex and not {N}");
         let part = about["normalized"].as_bool().unwrap_or(false);
         type Read = fn(&[u8], usize) -> Option<f64>;
-        fn read<T: crate::resource::Value + Into<f64>>(bytes: &[u8], at: usize) -> Option<f64> {
+        fn read<T: nyxara_core::resource::Value + Into<f64>>(bytes: &[u8], at: usize) -> Option<f64> {
             value::<T>(bytes, at).map(Into::into)
         }
         let (size, whole, read): (usize, f64, Read) = match number(&about["componentType"]) {
@@ -159,7 +159,7 @@ impl<'a> Given<'a> {
         let step = number(&view["byteStride"]).unwrap_or(N * size);
         let one = |at: usize| {
             let number = read(self.data, at).context("the file is cut off")?;
-            anyhow::Ok(if part { (number / whole).max(-1.0) } else { number })
+            Ok::<_, nyxara_core::error::Error>(if part { (number / whole).max(-1.0) } else { number })
         };
         (0..number(&about["count"]).unwrap_or(0)).map(|item| {
             let mut values = [0.0; N];
@@ -245,7 +245,7 @@ impl<'a> Given<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_formats::models::modeledit::reader::*;
     use serde_json::json;
 
     #[test]

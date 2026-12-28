@@ -1,8 +1,8 @@
 //! Writes the values of vertices in the form that the game's file has them in. Values that are still the same are left
 //! alone: a program that read and wrote them may have changed their last digits.
 
-use crate::model::vertices::{bounds, normal_word, pack, put, split, Vertices, EIGHT_BYTES, NORMAL, PICTURE, PICTURE_STEP, POSITION, THREE_FLOATS, TWO_SHORTS};
-use anyhow::{bail, ensure, Result};
+use nyxara_core::error::{bail, ensure, Result};
+use nyxara_formats::model::vertices::{bounds, normal_word, pack, put, split, Vertices, EIGHT_BYTES, NORMAL, PICTURE, PICTURE_STEP, POSITION, THREE_FLOATS, TWO_SHORTS};
 
 /// By how much of the shape's size a position may be off after it went through another program: 0.01 mm in 4 m.
 const ROUNDING: f32 = 3e-6;

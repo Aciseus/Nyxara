@@ -40,10 +40,11 @@
 //! a garment's is in the item of `character_kits_streamed` that holds the part (record 0xF795E8BA). A garment comes in many
 //! colours: the first item that has a preset is taken.
 
-use crate::wardrobe::Part;
-use crate::stores::Stores;
-use crate::{looks, model, picture, pso, zones, Ctx};
-use anyhow::{Context, Result};
+use nyxara_core::Ctx;
+use nyxara_core::error::{Context, Result};
+use nyxara_formats::stores::Stores;
+use nyxara_formats::wardrobe::Part;
+use nyxara_formats::{looks, model, picture, pso, zones};
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::path::Path;
@@ -532,7 +533,7 @@ impl Surfaces {
             let (a, e) = ctx.open(&game.join(format!("{at}{mt}")).to_string_lossy())?;
             a.read(&ctx.exe, &e.context("it is an archive")?)
         };
-        let said = |what: &str, e: anyhow::Error| eprintln!("{what}: {e:#}: models come out in grey");
+        let said = |what: &str, e: nyxara_core::error::Error| eprintln!("{what}: {e:#}: models come out in grey");
         let mut out = Surfaces::default();
         if weapon {
             out.weapons = file("data.rpf/data/weapon_surface_presets").and_then(|d| Presets::read(&d)).map_err(|e| said("weapon colours", e)).ok();
@@ -976,8 +977,8 @@ pub fn finish(ctx: &Ctx, game: &Path, ds: &mut [model::Drawable], data: &[u8], v
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::picture::Picture;
+    use nyxara_formats::models::surface::*;
+    use nyxara_formats::picture::Picture;
 
     fn presets() -> Presets {
         let tint = |i, a, c: [u8; 3]| (id("tiletint"), i, a, [c[0], c[1], c[2], 255]);

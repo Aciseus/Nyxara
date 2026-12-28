@@ -10,7 +10,7 @@
 //! share (`w_at_*`: sights, lights, suppressors) are only there if they are wanted. Their slots are not always called like the
 //! point they sit on: `POINTS` says where those go.
 
-use crate::model::{Bone, Drawable};
+use nyxara_formats::model::{Bone, Drawable};
 
 type Pose = ([f32; 4], [f32; 3]);
 const SAME: Pose = ([0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0]);
@@ -254,8 +254,8 @@ pub fn slots<'a>(weapon: &str, files: impl IntoIterator<Item = &'a str>, known: 
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::model::Geometry;
+    use nyxara_formats::model::Geometry;
+    use nyxara_formats::models::weapon::*;
 
     fn bone(name: &str, parent: Option<usize>, t: [f32; 3], r: [f32; 4]) -> Bone {
         Bone { name: name.into(), hash: 0, parent, translation: t, rotation: r, scale: [1.0; 3], inverse_bind: [0.0; 16] }

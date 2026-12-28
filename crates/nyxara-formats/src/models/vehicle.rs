@@ -1,4 +1,4 @@
-//! What a vehicle's own model leaves out: the colours of its parts, its wheels, and that its windows can be looked through.
+//! What a vehicle's own model leaves out: the colours of its parts, its wheels, and that its glass is smooth.
 //! The game's data about vehicles says which paint and which wheels it comes with (`recipe.rs`); `colours.rs` paints its
 //! parts, and `wheels.rs` puts the wheels on.
 
@@ -6,11 +6,12 @@ mod colours;
 mod recipe;
 mod wheels;
 
-use crate::model::{self, Drawable, Finish, More, NO_TEXTURE};
-use crate::stores::Stores;
-use anyhow::{Context, Result};
 use colours::{Looks, Sources};
+use nyxara_core::error::{Context, Result};
 use nyxara_core::{exe::Exe, hash::{joaat, name64}, names::Names, platform::Platform, rpf::Archive};
+use nyxara_formats::model::{self, Drawable, Finish, More, NO_TEXTURE};
+use nyxara_formats::stores::Stores;
+use nyxara_formats::surface::id;
 use recipe::Data;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -18,8 +19,11 @@ use std::sync::{Arc, Mutex, OnceLock};
 /// The shader of the painted parts, by the hash of its name. Nearly all vehicles have it, and on those that do, other shaders
 /// without a texture are for lamps, trims and the like, which have no paint.
 const PAINT: u32 = 0x4AA3_8282;
-/// The shader of windows. Their textures have an alpha, but only this shader says that it counts.
-const GLASS: u32 = 0xFA9C_C069;
+/// The shaders of windows, and of what covers lamps: lenses and clear plastic.
+const WINDOWS: [u32; 4] = [id("standard_vehicle_glass"), id("standard_vehicle_glass_crack"), id("standard_vehicle_glass_windshield"), id("standard_vehicle_2lyr_alpha")];
+const COVERS: [u32; 4] = [id("standard_vehicle_alpha"), id("standard_vehicle_alpha_secmo"), id("standard_vehicle_alpha_simple"), id("standard_vehicle_iridescence_alpha")];
+/// How rough glass is.
+const SMOOTH: f32 = 0.05;
 
 /// The endings of the names of a vehicle's finer and coarser models.
 const DETAILS: [&str; 2] = ["_hi", "_mid"];
@@ -65,7 +69,7 @@ fn more_shared(exe: &Exe, game: &Path) -> Option<&'static Data<'static>> {
         let entry = archive.entries.iter().find(|entry| entry.name == name && !archive.is_archive(entry)).context("it is not in the game's files")?;
         Ok((archive.read(exe, entry)?, entry.first as usize))
     };
-    let failed = |error: &anyhow::Error| eprintln!("the colours that vehicles share cannot be read: {error:#}");
+    let failed = |error: &nyxara_core::error::Error| eprintln!("the colours that vehicles share cannot be read: {error:#}");
     MORE.get_or_init(|| {
         let (bytes, first) = BYTES.get_or_init(|| read().inspect_err(failed).ok()).as_ref()?;
         Data::read(bytes, *first).inspect_err(failed).ok()
@@ -113,7 +117,7 @@ const ANY: &str = "phoenix";
 fn shared(exe: &Exe, game: &Path) -> Option<&'static Data<'static>> {
     static BYTES: OnceLock<Option<(Vec<u8>, usize)>> = OnceLock::new();
     static SHARED: OnceLock<Option<Data<'static>>> = OnceLock::new();
-    let failed = |error: &anyhow::Error| eprintln!("the parts of the vehicles cannot be read: {error:#}");
+    let failed = |error: &nyxara_core::error::Error| eprintln!("the parts of the vehicles cannot be read: {error:#}");
     SHARED.get_or_init(|| {
         let bytes = BYTES.get_or_init(|| data(exe, game, "common_vehicle").inspect_err(failed).ok().flatten());
         let (bytes, first) = bytes.as_ref()?;
@@ -137,7 +141,7 @@ pub fn paint_shown(exe: &Exe, game: &Path, vehicle: &str) -> Result<Option<[u8; 
     Ok(paint_of(exe, game, vehicle)?.map(|[red, green, blue, alpha]| [colours::shown(red), colours::shown(green), colours::shown(blue), alpha]))
 }
 
-/// Gives the parts of a vehicle's model, or of a model for one, their colours, and says which of them are glass.
+/// Gives the parts of a vehicle's model, or of a model for one, their colours, and makes its glass smooth.
 pub fn paint(exe: &Exe, game: &Path, name: &str, contents: &[u8], first: usize, drawables: &mut [Drawable], stores: &mut Stores) {
     let kinds = model::shader_names(contents, first).unwrap_or_else(|error| {
         eprintln!("{name}: its shaders cannot be read: {error:#}");
@@ -146,7 +150,8 @@ pub fn paint(exe: &Exe, game: &Path, name: &str, contents: &[u8], first: usize, 
     let layered = model::shader_textures(contents, first).unwrap_or_default();
     let has = |drawable: usize, shader: usize| layered.get(drawable).and_then(|shaders| shaders.get(shader)).is_some_and(|maps| maps.iter().any(|map| map.0 == colours::PALETTE));
     let any = (0..layered.len()).any(|drawable| (0..layered[drawable].len()).any(|shader| has(drawable, shader)));
-    if !any && !kinds.iter().flatten().any(|kind| *kind == GLASS || *kind == PAINT) {
+    let glass = |kind: &u32| WINDOWS.contains(kind) || COVERS.contains(kind);
+    if !any && !kinds.iter().flatten().any(|kind| *kind == PAINT || glass(kind)) {
         return;
     }
     let vehicle = owner(exe, game, name);
@@ -161,18 +166,19 @@ pub fn paint(exe: &Exe, game: &Path, name: &str, contents: &[u8], first: usize, 
         for shader in 0..kinds.get(number).map_or(0, Vec::len).min(drawable.diffuse.len()) {
             let more = match kinds[number][shader] {
                 PAINT => Some(More { coat: [1.0, 0.05], ..More::default() }),
-                GLASS => Some(More { through: 0.8, gloss: Some(1.0), ..More::default() }),
+                kind if WINDOWS.contains(&kind) => Some(More { through: 0.8, gloss: Some(1.0), ..More::default() }),
+                kind if COVERS.contains(&kind) => Some(More { gloss: Some(1.0), ..More::default() }),
                 _ => None,
             };
             if more.is_some() {
                 drawable.more.resize(drawable.diffuse.len(), None);
                 drawable.more[shader] = more;
             }
-            if kinds[number][shader] == GLASS {
-                drawable.clear.resize(drawable.diffuse.len(), 0);
-                drawable.clear[shader] = 2;
-            }
             drawable.finish.resize(drawable.diffuse.len(), None);
+            let pictured = drawable.diffuse[shader].is_some_and(|hash| hash != NO_TEXTURE);
+            if pictured && drawable.finish[shader].is_none() && glass(&kinds[number][shader]) {
+                drawable.finish[shader] = Some(Finish { colour: [1.0; 4], metal: 0.0, rough: SMOOTH });
+            }
             // what has no colours by its parts, but could have a picture and has none, is painted
             let bare = drawable.diffuse[shader] == Some(NO_TEXTURE) && kinds[number][shader] == PAINT;
             if bare && drawable.finish[shader].is_none() {
@@ -219,8 +225,8 @@ pub fn wheels_of(exe: &Exe, game: &Path, name: &str, contents: &[u8], first: usi
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use nyxara_core::platform::XBOX_SERIES;
+    use nyxara_formats::models::vehicle::*;
 
     #[test]
     fn a_model_is_called_like_its_vehicle() {

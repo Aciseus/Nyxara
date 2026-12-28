@@ -1,11 +1,11 @@
 //! The game draws only what it can see, and it goes by the size that is given for each shape: spheres for meshlets, boxes for
 //! geometries and models, both for drawables. These have to grow with what was moved.
 
-use crate::model::meshlets::Meshlets;
-use crate::model::search::{models, Found, LEVELS};
-use crate::model::vertices::{both, put, Bounds};
-use crate::resource::{half, to_half, Resource};
-use anyhow::{ensure, Context, Result};
+use nyxara_core::error::{ensure, Context, Result};
+use nyxara_core::resource::{half, to_half, Resource};
+use nyxara_formats::model::meshlets::Meshlets;
+use nyxara_formats::model::search::{models, Found, LEVELS};
+use nyxara_formats::model::vertices::{both, put, Bounds};
 use std::collections::HashMap;
 
 /// The new boxes of the geometries that were changed, by where their model is and by their number in it.

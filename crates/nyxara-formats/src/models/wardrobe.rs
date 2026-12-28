@@ -4,13 +4,15 @@
 //! may be in the kits' shared file, `character_kits_streamed`. They are read once and kept beside the name list, because
 //! half a gigabyte has to be unpacked for them.
 
-use crate::{cover, hair, looks, model, pso, roots, surface, zones, Ctx};
-use anyhow::{Context, Result};
+use nyxara_core::Ctx;
+
+use nyxara_core::error::{Context, Result};
+use nyxara_core::{hash, rpf::{Archive, Entry}};
+use nyxara_formats::{cover, hair, looks, model, pso, roots, surface, zones};
 use rayon::prelude::*;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use nyxara_core::{hash, rpf::{Archive, Entry}};
 
 const FORMAT: u64 = 5;
 const ITEM: u32 = 0xF795_E8BA;
@@ -315,7 +317,7 @@ pub fn looks<'a>(who: &str, outfits: &[Vec<Part>], name: impl Fn(u64) -> Option<
     for o in if dressed.is_empty() { vec![&bare] } else { dressed } {
         let mut worn = o.clone();
         // the first kit of some animals names no colours for a coat that has none of its own: they are as in the next
-        if crate::zones::is_animal(who) && worn.iter().all(|p| p.palette == 0) {
+        if nyxara_formats::zones::is_animal(who) && worn.iter().all(|p| p.palette == 0) {
             let next = outfits.iter().find(|o| o.iter().any(|q| q.palette != 0)).map_or(&[][..], |o| o);
             let piece = |p: &Part| name(p.model).and_then(|n| ["_body_", "_head_", "_horn_"].iter().position(|k| n.contains(k) && !n.contains("_fur_")));
             for p in &mut worn {
@@ -376,7 +378,7 @@ impl Racks {
         });
         let table = |name: &str| -> Result<String> {
             let (a, e) = ctx.open(&game.join(format!("packs.rpf/packs/base/secondary_motion/material_databases/{name}{}", ctx.exe.platform.ext("mt"))).to_string_lossy().replace('\\', "/"))?;
-            crate::rbf::to_xml(&a.read(&ctx.exe, &e.context("it is an archive")?)?)
+            nyxara_formats::rbf::to_xml(&a.read(&ctx.exe, &e.context("it is an archive")?)?)
         };
         let dyes = table("hair_color_database").and_then(|c| hair::dyes(&c, &table("hair_color_presets_database")?)).unwrap_or_else(|e| {
             eprintln!("the colours of hair: {e:#}");
@@ -418,7 +420,7 @@ impl Racks {
 }
 
 /// The bones of all bodies in the game: the file with the skeletons has the people's and one for each kind of animal.
-pub fn bodies(ctx: &Ctx, game: &Path) -> Result<crate::scene::Bodies> {
+pub fn bodies(ctx: &Ctx, game: &Path) -> Result<nyxara_formats::scene::Bodies> {
     let (frames, _) = ctx.open(&game.join("packs.rpf/packs/base/models/metaped_fragments.rpf").to_string_lossy())?;
     let end = ctx.exe.platform.ext("ft");
     let all: Vec<(String, std::collections::HashSet<u32>)> = frames.entries.par_iter().filter_map(|entry| {
@@ -429,7 +431,7 @@ pub fn bodies(ctx: &Ctx, game: &Path) -> Result<crate::scene::Bodies> {
     }).collect();
     let (mut animals, people): (Vec<_>, Vec<_>) = all.into_iter().filter(|body| body.1.len() > 1).partition(|body| body.0.starts_with("cr"));
     animals.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(crate::scene::Bodies { people: people.into_iter().flat_map(|body| body.1).collect(), animals })
+    Ok(nyxara_formats::scene::Bodies { people: people.into_iter().flat_map(|body| body.1).collect(), animals })
 }
 
 /// The skeletons that may be the one of a character, the likeliest first: its own (animals), one of its kind, or the body its
@@ -454,7 +456,13 @@ pub fn frames(name: &str, parts: &[String]) -> Vec<String> {
 
 /// The parts of an outfit as drawables with their colours, on the skeleton of the character, at the place the game gives them on
 /// a body that stands still.
-pub fn wear(ctx: &Ctx, game: &Path, racks: &Racks, w: &Wardrobe, who: &str, parts: &[Part], stores: &mut crate::stores::Stores) -> Result<Vec<model::Drawable>> {
+pub fn wear(ctx: &Ctx, game: &Path, racks: &Racks, w: &Wardrobe, who: &str, parts: &[Part], stores: &mut nyxara_formats::stores::Stores) -> Result<Vec<model::Drawable>> {
+    Ok(wear_as(ctx, game, racks, w, who, parts, hair::As::Ribbons, stores)?.0)
+}
+
+/// The same with the hair as something else. Hair that is to be lines is none of the drawables, but comes beside them.
+#[allow(clippy::too_many_arguments)]
+pub fn wear_as(ctx: &Ctx, game: &Path, racks: &Racks, w: &Wardrobe, who: &str, parts: &[Part], form: hair::As, stores: &mut nyxara_formats::stores::Stores) -> Result<(Vec<model::Drawable>, Vec<hair::Grown>)> {
     let (mut out, mut names, mut hair, mut under) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     // most kits name a head that has no face of its own; whose it is, the eyes say
     let face = parts.iter().filter_map(|p| ctx.names.get(p.model)).find(|n| body(n) == Some(1)).map(|n| hash::name64(&n.replacen("_eyes", "", 1))).filter(|h| racks.parts.contains_key(h));
@@ -497,7 +505,7 @@ pub fn wear(ctx: &Ctx, game: &Path, racks: &Racks, w: &Wardrobe, who: &str, part
         out.extend(ds.into_iter().map(|d| model::Drawable { name: looks::plain(&name), ..d }));
         names.push(name);
     }
-    anyhow::ensure!(!out.is_empty(), "none of its parts is in this game folder");
+    nyxara_core::error::ensure!(!out.is_empty(), "none of its parts is in this game folder");
     let told = cover::leave_out(&mut out, &worn_by);
     cover::hide(&mut out, &told);
     let bones = frames(who, &names).iter().find_map(|n| racks.bones(ctx, n));
@@ -526,41 +534,52 @@ pub fn wear(ctx: &Ctx, game: &Path, racks: &Racks, w: &Wardrobe, who: &str, part
     let cap = middle.and_then(|m| hair::Cap::of(out.iter().filter(|d| on_head(&d.name)).flat_map(|d| &d.geometries), m));
     let grown = |held: Option<hair::Held>| hair.par_iter().filter(|h| !h.0.starts_with("bodyhair") && !h.0.starts_with("leghair") && !h.0.starts_with("armpit")).filter_map(|(n, dye)| {
         let dye = if n.contains("lashes") { None } else { racks.dyes.get(dye).or_else(|| racks.dyes.get(&most).filter(|_| !is_fur(n))) };
-        hair::ribbons(&looks::plain(n), &racks.strands(ctx, n), middle, dye.unwrap_or(&plain(n)), held.as_ref(), cap.as_ref())
+        hair::grow(&looks::plain(n), &racks.strands(ctx, n), middle, dye.unwrap_or(&plain(n)), held.as_ref(), cap.as_ref(), form == hair::As::Hairs)
     }).collect::<Vec<_>>();
     let Some(bones) = bones else {
         let mut all: Vec<_> = bare(out);
-        all.extend(grown(None));
-        return Ok(all);
+        let hairs = finished(grown(None), form, &mut all, stores)?;
+        return Ok((all, hairs));
     };
     let again: Vec<model::Drawable> = out.iter().map(|d| d.clone()).collect();
     let Ok(mut all) = model::join(bones, out) else {
         let mut all: Vec<_> = bare(again);
-        all.extend(grown(None));
-        return Ok(all);
+        let hairs = finished(grown(None), form, &mut all, stores)?;
+        return Ok((all, hairs));
     };
     let places: HashMap<u32, u16> = all.first().map_or(HashMap::new(), |d| d.bones.iter().enumerate().map(|(i, b)| (b.hash, i as u16)).collect());
     let bone = |h: u32| places.get(&h).copied();
     let held = bone(model::FACE_ROOT.1).map(|head| hair::Held { bone: &bone, head });
-    all.extend(grown(held));
-    // the viewer shows no relief, and to make its pictures takes longer than all the rest
-    all.iter_mut().for_each(|d| d.bump.clear());
+    let mut grown = grown(held);
     stores.ready(&all);
     // fur is as the coat under it, unless its item names a dye
     let undyed: Vec<String> = hair.iter().filter(|h| is_fur(&h.0) && !racks.dyes.contains_key(&h.1)).map(|h| looks::plain(&h.0)).collect();
     if !undyed.is_empty() {
-        let (mut fur, rest): (Vec<_>, Vec<_>) = all.into_iter().partition(|d| undyed.contains(&d.name) && d.geometries.iter().any(|g| !g.tints.is_empty()));
-        let coats: Vec<_> = rest.iter().filter(|d| !d.name.contains("_eye") && !d.name.contains("_teeth")).flat_map(|d| d.geometries.iter().map(move |g| (g, d.diffuse.get(g.shader).copied().flatten()))).collect();
+        let coats: Vec<_> = all.iter().filter(|d| !d.name.contains("_eye") && !d.name.contains("_teeth")).flat_map(|d| d.geometries.iter().map(move |g| (g, d.diffuse.get(g.shader).copied().flatten()))).collect();
         let mut pictures = HashMap::new();
         for h in coats.iter().filter_map(|c| c.1) {
-            pictures.entry(h).or_insert_with(|| stores.png(h).and_then(|p| crate::picture::Picture::read(&p).ok()).map(|i| (i.width, i.height, i.rgba())));
+            pictures.entry(h).or_insert_with(|| stores.png(h).and_then(|p| nyxara_formats::picture::Picture::read(&p).ok()).map(|i| (i.width, i.height, i.rgba())));
         }
         let skin: Vec<_> = coats.iter().filter_map(|(g, h)| pictures.get(&(*h)?)?.as_ref().map(|p| (*g, (p.0, p.1, p.2.as_slice())))).collect();
-        hair::coat(fur.iter_mut(), &skin);
-        all = rest;
-        all.extend(fur);
+        hair::coat(grown.iter_mut().filter(|part| undyed.contains(&part.name)).flat_map(|part| &mut part.hairs), &skin);
     }
-    Ok(all)
+    let hairs = finished(grown, form, &mut all, stores)?;
+    Ok((all, hairs))
+}
+
+/// Puts hair that has grown on a character. What is to stay lines is given back.
+fn finished(grown: Vec<hair::Grown>, form: hair::As, all: &mut Vec<model::Drawable>, stores: &mut nyxara_formats::stores::Stores) -> Result<Vec<hair::Grown>> {
+    match form {
+        hair::As::Hairs => return Ok(grown),
+        hair::As::Ribbons => all.extend(grown.iter().map(hair::ribbons)),
+        hair::As::Cards => for part in &grown {
+            let sheets = hair::cards::pictures(&part.name)?;
+            let hashes = [sheets[0].0, sheets[1].0];
+            for (hash, picture) in sheets { stores.make(hash, picture); }
+            all.push(hair::cards::cards(part, hashes));
+        },
+    }
+    Ok(Vec::new())
 }
 
 /// Whether strands are an animal's fur.
@@ -598,11 +617,11 @@ fn hang(d: &mut model::Drawable, body: &[model::Bone]) -> bool {
 
 /// A garment on the bare body of its cut, with a plain head.
 /// `preset` is one of the garment's colourways (`surface::colourways`); 0 shows it as its own pictures do.
-pub fn try_on(ctx: &Ctx, game: &Path, racks: &Racks, w: &Wardrobe, name: &str, preset: u32, stores: &mut crate::stores::Stores) -> Result<Vec<model::Drawable>> {
+pub fn try_on(ctx: &Ctx, game: &Path, racks: &Racks, w: &Wardrobe, name: &str, preset: u32, stores: &mut nyxara_formats::stores::Stores) -> Result<Vec<model::Drawable>> {
     let cut = name.split('_').nth(1).context("this is not a garment")?;
     let part = |n: &str| w.plain(hash::name64(n));
     let own = if preset == 0 { part(name) } else { Part { colour: surface::CHOSEN, preset, ..part(name) } };
-    anyhow::ensure!(racks.parts.contains_key(&own.model), "this garment is not in the game's wardrobe");
+    nyxara_core::error::ensure!(racks.parts.contains_key(&own.model), "this garment is not in the game's wardrobe");
     wear(ctx, game, racks, w, "", &[own, part(&format!("head_{cut}_base_000_m_full")), part(&format!("hand_{cut}_000_nude_cull")), part(&format!("feet_{cut}_000_nude_cull"))], stores)
 }
 
@@ -619,7 +638,7 @@ pub fn still(mut d: model::Drawable, name: &str) -> model::Drawable {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_formats::models::wardrobe::*;
 
     #[test]
     fn clothes_get_the_head_that_is_listed_apart() {

@@ -18,12 +18,13 @@
 //! Which values these are and how they are put together was found from the game's files and public notes on what
 //! the shader of a head does; this is code of our own. Not drawn: the relief of the strokes.
 
-use crate::hair::Dye;
-use crate::model::{Drawable, Geometry};
-use crate::stores::Stores;
-use crate::surface::{id, linear, places, shown, Sheet};
-use crate::{picture::{quick_png, Picture as Image}, pso, Ctx};
-use anyhow::{Context, Result};
+use nyxara_core::Ctx;
+use nyxara_core::error::{Context, Result};
+use nyxara_formats::hair::Dye;
+use nyxara_formats::model::{Drawable, Geometry};
+use nyxara_formats::stores::Stores;
+use nyxara_formats::surface::{id, linear, places, shown, Sheet};
+use nyxara_formats::{picture::{quick_png, Picture as Image}, pso};
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::path::Path;
@@ -315,7 +316,7 @@ fn smaller(mut w: usize, mut h: usize, mut px: Vec<u8>) -> (usize, usize, Vec<u8
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_formats::models::roots::*;
 
     fn layer() -> Layer {
         Layer { pictures: [1, 2, 3], from: 0.2, to: 0.8, broken: 1.0, cells: 20.0, fine: 10.0, strength: 1.0, top: false, turned: [false; 2], place: HEAD, colour: 0 }

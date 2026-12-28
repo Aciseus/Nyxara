@@ -1,13 +1,14 @@
 //! What a model gets its looks from besides its own file: the game's texture stores, the kits and outfits of its
 //! people, the colours of its vehicles. Each takes a while to open, so it is opened once and kept.
 
-use crate::model::{self, Drawable, Extras};
-use crate::pso::Words;
-use crate::stores::Stores;
-use crate::wardrobe::{Part, Wardrobe};
-use crate::{safe, surface, vehicle, Ctx};
-use anyhow::{Context, Result};
+use nyxara_core::error::{Context, Result};
 use nyxara_core::{hash::name64, rpf::Archive};
+use nyxara_core::{safe, Ctx};
+use nyxara_formats::model::{self, Drawable, Extras};
+use nyxara_formats::pso::Words;
+use nyxara_formats::stores::Stores;
+use nyxara_formats::wardrobe::{Part, Wardrobe};
+use nyxara_formats::{lettering, obj, surface, vehicle};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -89,20 +90,31 @@ pub fn glb_with(ctx: &Ctx, game: Option<&Path>, name: &str, mut drawables: Vec<D
             bone.name = words(bone.hash).unwrap_or_default();
         }
     }
-    let Some(game) = game else { return model::glb_with(&safe(name), &drawables, &mut |_| None, extras) };
+    painted(ctx, game, name, &mut drawables, source, |drawables, png| model::glb_with(&safe(name), drawables, png, extras)).with_context(|| format!("making a glTF file of {name}"))
+}
+
+/// The same as OBJ: its files by their names.
+pub fn obj(ctx: &Ctx, game: Option<&Path>, name: &str, mut drawables: Vec<Drawable>, source: Option<Source>) -> Vec<(String, Vec<u8>)> {
+    painted(ctx, game, name, &mut drawables, source, |drawables, png| obj::files(name, drawables, png))
+}
+
+/// Gives the drawables their looks, and then what makes a file of them, with a way to get their pictures.
+fn painted<T>(ctx: &Ctx, game: Option<&Path>, name: &str, drawables: &mut [Drawable], source: Option<Source>, make: impl FnOnce(&[Drawable], &mut dyn FnMut(u64) -> Option<Vec<u8>>) -> T) -> T {
+    let Some(game) = game else { return make(drawables, &mut |_| None) };
     with_stores(ctx, game, |stores| {
         if let Some(Source { contents, first, own }) = source {
             surface::finish(ctx, game, &mut drawables[..own], contents, first, name, None, stores);
             vehicle::paint(&ctx.exe, game, name, contents, first, &mut drawables[..own], stores);
+            lettering::write(&mut drawables[..own], contents, first, stores);
         }
-        stores.ready(&drawables);
-        model::glb_with(&safe(name), &drawables, &mut |texture| stores.png(texture), extras)
-    }).with_context(|| format!("making a glTF file of {name}"))
+        stores.ready(drawables);
+        make(drawables, &mut |texture| stores.png(texture))
+    })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_formats::models::looks::*;
 
     #[test]
     fn the_kits_are_in_the_games_folder_even_if_it_has_no_name() {

@@ -3,6 +3,9 @@
 //! `nyxara-core` finds a file and gives its contents. What the contents are is decided here: each folder has the decoders
 //! of one kind of file, `convert` picks the one for a file and writes the result, `back` goes the other way.
 
+// Every file names Nyxara's own code by the name of its crate, here too.
+extern crate self as nyxara_formats;
+
 pub mod back;
 pub mod convert;
 
@@ -16,15 +19,10 @@ pub mod video;
 pub mod world;
 
 // each decoder goes by its own name, wherever its folder is
-pub use animation::{clip, scene, staging};
+pub use animation::{clip, network, scene, staging};
 pub use audio::{awc, opus, sound};
-pub use metadata::{fxdb, patch, pso, rbf, script, texttable};
-pub use models::{cover, hair, looks, model, modeledit, roots, surface, vehicle, wardrobe, weapon, zones};
-pub use textures::{dds, picture, stores, texture, ttpf};
+pub use metadata::{dialogue, fxdb, patch, presets, pso, rbf, script, subtitles, texttable};
+pub use models::{alembic, breaking, cloth, cover, hair, lettering, looks, model, modeledit, obj, roots, surface, vehicle, wardrobe, weapon, zones};
+pub use textures::{dds, font, picture, stores, texture, ttpf};
 pub use video::bink;
-pub use world::{bound, ground, heightmap, lights, mapedit, navmesh, places, shapes};
-
-pub(crate) use nyxara_core::resource;
-pub(crate) use nyxara_core::{safe, Ctx, NoEntry};
-#[cfg(test)]
-pub(crate) use nyxara_core::testing as tests;
+pub use world::{bound, ground, heightmap, lights, mapedit, navmesh, places, shapes, sizes, survey, weather};

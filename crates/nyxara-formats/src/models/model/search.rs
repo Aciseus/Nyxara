@@ -1,7 +1,7 @@
 //! Where the drawables of a file are. In a `.zdd` and a `.zft` file they are inside of other structures; they are not
 //! looked up there but recognised by what they lead to, which is the same in all kinds of files.
 
-use crate::resource::Resource;
+use nyxara_core::resource::Resource;
 
 /// Where the addresses of a drawable's lists of models are, one for each level of detail, the finest first.
 pub const LEVELS: [usize; 4] = [0x50, 0x58, 0x60, 0x68];

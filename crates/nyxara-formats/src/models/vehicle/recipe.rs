@@ -2,9 +2,9 @@
 //! recipe is how it comes. A part can be in the vehicle's own file or in one that all share, and refers to others by name:
 //! to its model, to where it is attached, to what it changes about the wheels.
 
-pub use crate::pso::Record;
-use crate::pso::Layout;
-use anyhow::Result;
+pub use nyxara_formats::pso::Record;
+use nyxara_core::error::Result;
+use nyxara_formats::pso::Layout;
 use std::collections::{HashMap, HashSet};
 
 /// The classes of records, and below the names of their members. Where a name is in quotes, the hash is of that name.
@@ -117,7 +117,7 @@ impl<'a> Data<'a> {
     pub fn read(bytes: &'a [u8], first: usize) -> Result<Data<'a>> {
         let layout = Layout::open(bytes, first)?;
         let mut named = HashMap::new();
-        for class in class::NAMED.into_iter().chain(super::colours::CLASSES) {
+        for class in class::NAMED.into_iter().chain(nyxara_formats::models::vehicle::colours::CLASSES) {
             for bytes in layout.records(class) {
                 if let Some(name) = (Record { layout: &layout, class, bytes }).get(member::NAME) {
                     named.entry((class, name)).or_insert(bytes);

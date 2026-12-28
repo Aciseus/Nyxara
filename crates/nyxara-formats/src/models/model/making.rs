@@ -1,8 +1,8 @@
 //! Makes files with models for tests.
 
-use super::vertices::{pack, Grid};
-use super::Bone;
-use crate::resource::making::{floats, Put};
+use nyxara_core::resource::making::{floats, Put};
+use nyxara_formats::models::model::Bone;
+use nyxara_formats::models::model::vertices::{pack, Grid};
 
 /// A file from the inside out: what something leads to is added before it.
 #[derive(Default)]
@@ -207,7 +207,7 @@ fn shaders(blocks: &mut Blocks, shaders: &[(u32, Vec<(u32, u64)>)]) -> usize {
             values.extend(bytes([*what, 4 * number as u32].map(u32::to_le_bytes)));
         }
         let values = blocks.add(values);
-        let mut shader = vec![0; 0x28];
+        let mut shader = vec![0; 0x40];
         shader.put(0, name.to_le_bytes());
         shader.put_address(0x10, places);
         shader.put_address(0x20, values);

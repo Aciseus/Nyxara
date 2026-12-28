@@ -14,14 +14,14 @@ mod shaders;
 mod skeleton;
 pub mod vertices;
 
-pub use gltf::{glb, glb_with, scene, BoneMove, Extras, Move, Placed};
+pub use gltf::{glb, glb_with, lines, scene, upright, BoneMove, Extras, Move, Placed, PANE};
 pub use people::{face_albedos, join, kit_albedo, part_albedo, part_stem, FACE_ROOT};
 pub use search::{member_names, members};
 pub use shaders::{maps, settle_terrain, shader_names, shader_textures};
 
-use crate::resource::Resource;
-use anyhow::{ensure, Context, Result};
 use meshlets::Meshlets;
+use nyxara_core::error::{ensure, Context, Result};
+use nyxara_core::resource::Resource;
 use search::{search, Buffers, Found};
 use vertices::{Vertices, POSITION};
 
@@ -107,6 +107,19 @@ pub struct More {
     pub glow: Option<([f32; 3], f32)>,
 }
 
+/// How the surfaces of a shader are drawn.
+pub mod drawn {
+    pub const SOLID: u8 = 0;
+    /// Its picture has holes, such as a fence or leaves.
+    pub const HOLES: u8 = 1;
+    /// One can see through it as far as its picture says: glass, the covers of lamps, water.
+    pub const SHEER: u8 = 2;
+    /// It lies on another surface: dirt, lettering, the lines on a road.
+    pub const LAID: u8 = 3;
+    /// The game needs it for something else and never shows it.
+    pub const UNSEEN: u8 = 4;
+}
+
 /// Another form that a shape can take: how far each of some vertices moves.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Morph {
@@ -129,7 +142,7 @@ pub struct Drawable {
     pub bump: Vec<Option<u64>>,
     /// Of each shader, a picture with how rough it is in green and how much of a metal in blue. `surface.rs` makes them.
     pub shine: Vec<Option<u64>>,
-    /// Of each shader: 1 if its picture has holes, 2 if one can see through it.
+    /// Of each shader, how it is drawn: see `drawn`. The list may be shorter, the rest being solid.
     pub clear: Vec<u8>,
     /// Of each shader, how it looks besides its pictures. Vehicles have this.
     pub finish: Vec<Option<Finish>>,
@@ -243,6 +256,7 @@ fn drawable(file: &Resource, found: &Found) -> Result<Drawable> {
         geometries,
         diffuse: shaders.iter().map(shaders::Shader::colours).collect(),
         bump: shaders.iter().map(shaders::Shader::normals).collect(),
+        clear: shaders.iter().map(shaders::Shader::drawn).collect(),
         bones,
         ..Default::default()
     })
@@ -253,7 +267,7 @@ fn geometry(file: &Resource, buffers: &Buffers) -> Result<Geometry> {
     // the vertices behind the last one that a triangle has are of no use
     let count = indices.iter().max().map_or(0, |last| *last as usize + 1);
     let vertices = Vertices::read(file, buffers.vertices)?;
-    let missing = |what: &str, error: anyhow::Error| eprintln!("a geometry without its {what}: {error:#}");
+    let missing = |what: &str, error: nyxara_core::error::Error| eprintln!("a geometry without its {what}: {error:#}");
     let (joints, weights) = vertices.skin(count).unwrap_or_else(|error| {
         missing("bones", error);
         Default::default()

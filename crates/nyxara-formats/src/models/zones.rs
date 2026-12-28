@@ -3,11 +3,12 @@
 //! `textures.rpf` (`animal_tint_*` for the coats of animals): dark on the left, light on the right. A kit's item names the palette and the row of each zone
 //! (`wardrobe::Part`). What the rows mean is in public notes on the format; this is code of our own.
 
-use crate::model::{self, Drawable};
-use crate::surface::{id, linear, shown, LAYERS};
-use crate::wardrobe::Part;
-use crate::{picture, texture, Ctx};
-use anyhow::{Context, Result};
+use nyxara_core::Ctx;
+use nyxara_core::error::{Context, Result};
+use nyxara_formats::model::{self, Drawable};
+use nyxara_formats::surface::{id, linear, shown, LAYERS};
+use nyxara_formats::wardrobe::Part;
+use nyxara_formats::{picture, texture};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::OnceLock;
@@ -107,7 +108,7 @@ pub fn is_animal(name: &str) -> bool {
 
 /// Gives the drawables of `data` the colours of their zones, and the shine of metal and stones.
 #[allow(clippy::too_many_arguments)]
-pub fn finish(ctx: &Ctx, game: &Path, ds: &mut [Drawable], data: &[u8], virt: usize, name: &str, part: Option<Part>, stores: &mut crate::stores::Stores) {
+pub fn finish(ctx: &Ctx, game: &Path, ds: &mut [Drawable], data: &[u8], virt: usize, name: &str, part: Option<Part>, stores: &mut nyxara_formats::stores::Stores) {
     let coat = is_animal(name);
     let (Ok(maps), Ok(kinds)) = (model::shader_textures(data, virt), model::shader_names(data, virt)) else { return };
     let rows = part.filter(|p| p.palette != 0).map(|p| (p.palette, p.rows));
@@ -156,7 +157,7 @@ pub fn finish(ctx: &Ctx, game: &Path, ds: &mut [Drawable], data: &[u8], virt: us
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_formats::models::zones::*;
 
     #[test]
     fn the_palettes_are_named_by_their_joaat() {

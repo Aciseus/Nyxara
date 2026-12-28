@@ -1,9 +1,9 @@
-use super::making::{bytes, file, one, square, Making, Model, Shape};
-use super::search::LEVELS;
-use super::vertices::*;
-use super::*;
-use crate::resource::making::floats;
 use nyxara_core::hash::name64;
+use nyxara_core::resource::making::floats;
+use nyxara_formats::models::model::*;
+use nyxara_formats::models::model::making::{bytes, file, one, square, Making, Model, Shape};
+use nyxara_formats::models::model::search::LEVELS;
+use nyxara_formats::models::model::vertices::*;
 use serde_json::{json, Value};
 
 /// A bone that is `x` metres to the right of the middle of the model.
@@ -32,7 +32,7 @@ fn numbers(json: &Value, data: &[u8], accessor: &Value) -> Vec<f32> {
     let accessor = &json["accessors"][accessor.as_u64().unwrap() as usize];
     let view = &json["bufferViews"][accessor["bufferView"].as_u64().unwrap() as usize];
     let [at, length] = ["byteOffset", "byteLength"].map(|key| view[key].as_u64().unwrap() as usize);
-    crate::resource::values(&data[at..at + length]).collect()
+    nyxara_core::resource::values(&data[at..at + length]).collect()
 }
 
 #[test]
@@ -57,7 +57,7 @@ fn a_shape_becomes_a_gltf_file() {
     let accessor = &json["accessors"][primitive["attributes"]["POSITION"].as_u64().unwrap() as usize];
     assert_eq!((&accessor["count"], &accessor["min"][1]), (&json!(4), &json!(-1.0)));
     assert!(glb("it", &[Drawable::default()], &mut |_| None).is_err());
-    assert!(super::drawables(&contents, contents.len() + 1).is_err() && super::drawables(&[], 0).unwrap().is_empty());
+    assert!(nyxara_formats::models::model::drawables(&contents, contents.len() + 1).is_err() && nyxara_formats::models::model::drawables(&[], 0).unwrap().is_empty());
 }
 
 /// The starts of a meshlet's lists are given modulo 65,536, and a triangle cannot have a vertex that is not in its list.
@@ -167,23 +167,59 @@ fn turned_bones_stand_the_same_in_gltf() {
 fn shaders_and_their_textures() {
     const LAYER: u32 = 0x3463_94EA;
     let making = |shaders: Vec<(u32, Vec<(u32, u64)>)>| Making { shaders, ..one(square()) };
-    let (colours, normals, shine) = (0xC8E8_C282, 0x1E77_BF4C, 0xC6F4_6E79);
+    let (colours, normals, first_normals, shine) = (0xC8E8_C282, 0x1E77_BF4C, 0x84C6_9350, 0xC6F4_6E79);
     let group = vec![
-        (7, vec![(colours, 1), (normals, 2)]), (8, vec![(colours, NO_TEXTURE), (shine, 1)]), (9, vec![(normals, NO_TEXTURE), (LAYER, 3)]), (10, Vec::new()),
+        (7, vec![(colours, 1), (normals, 2)]), (8, vec![(colours, NO_TEXTURE), (shine, 1)]), (9, vec![(normals, NO_TEXTURE), (LAYER, 3), (first_normals, 4)]), (10, Vec::new()),
     ];
     // the second drawable has no shaders of its own
     let (contents, first) = file(&[making(group), making(Vec::new())], &[100, 200]);
     let drawables = drawables(&contents, first).unwrap();
     for drawable in &drawables {
         assert_eq!(drawable.diffuse, [Some(1), Some(NO_TEXTURE), Some(3), None]);
-        assert_eq!(drawable.bump, [Some(2), None, None, None]);
+        assert_eq!(drawable.bump, [Some(2), None, Some(4), None]);
     }
     assert_eq!(shader_names(&contents, first).unwrap(), [[7, 8, 9, 10], [7, 8, 9, 10]]);
-    assert_eq!(shader_textures(&contents, first).unwrap()[1], [vec![(colours, 1), (normals, 2)], vec![(shine, 1)], vec![(LAYER, 3)], Vec::new()]);
-    assert_eq!(maps(&contents, first).unwrap(), [(1, vec![colours, shine]), (2, vec![normals]), (3, vec![LAYER])]);
+    assert_eq!(shader_textures(&contents, first).unwrap()[1], [vec![(colours, 1), (normals, 2)], vec![(shine, 1)], vec![(LAYER, 3), (first_normals, 4)], Vec::new()]);
+    assert_eq!(maps(&contents, first).unwrap(), [(1, vec![colours, shine]), (2, vec![normals]), (3, vec![LAYER]), (4, vec![first_normals])]);
     assert_eq!((members(&contents, first), member_names(&contents, first)), (vec![(100, 0), (200, 1)], vec![100, 200]));
     let (contents, first) = file(&[one(square())], &[]);
     assert!(members(&contents, first).is_empty() && member_names(&contents, first).is_empty());
+}
+
+/// The game's files say of each shader when it is drawn, and from that comes how.
+#[test]
+fn how_surfaces_are_drawn() {
+    let passes = [(0x00, drawn::SOLID), (0x01, drawn::SOLID), (0x08, drawn::HOLES), (0x02, drawn::SHEER), (0x40, drawn::SHEER), (0x04, drawn::LAID), (0x06, drawn::LAID), (0x10, drawn::UNSEEN), (0x20, drawn::UNSEEN)];
+    for (passes, how) in passes {
+        assert_eq!(shaders::Shader { name: 7, passes, ..Default::default() }.drawn(), how, "{passes:02x}");
+    }
+    // where wipers go is marked as something one can see through, but it is only a mask
+    for name in [0xBD71_BDBF, 0xFC34_F08B] {
+        assert_eq!(shaders::Shader { name, passes: 0x02, ..Default::default() }.drawn(), drawn::UNSEEN);
+    }
+    let (mut contents, first) = file(&[Making { shaders: vec![(0x1234_5678, Vec::new())], ..one(square()) }], &[]);
+    let at = contents.windows(4).position(|four| four == 0x1234_5678u32.to_le_bytes()).unwrap();
+    contents[at + 0x3C] = 0x04;
+    assert_eq!(drawables(&contents, first).unwrap()[0].clear, [drawn::LAID]);
+}
+
+#[test]
+fn what_is_not_solid_in_a_file() {
+    let shapes = (0..7).map(triangle).collect();
+    let mut drawable = Drawable { geometries: shapes, diffuse: vec![Some(5), Some(5), Some(5), Some(5), None, None, None], ..Default::default() };
+    drawable.clear = vec![drawn::SOLID, drawn::HOLES, drawn::SHEER, drawn::LAID, drawn::UNSEEN, drawn::SHEER, drawn::LAID];
+    let (json, _) = gltf::parts(&gltf::glb("it", &[drawable], &mut |_| Some(vec![1; 3])).unwrap());
+    let of = |number: usize| &json["materials"][number];
+    let colour = |number: usize| &of(number)["pbrMetallicRoughness"]["baseColorFactor"];
+    let modes: Vec<&str> = (0..7).map(|number| of(number)["alphaMode"].as_str().unwrap_or("none")).collect();
+    assert_eq!(modes, ["none", "MASK", "BLEND", "BLEND", "MASK", "BLEND", "BLEND"]);
+    let laid: Vec<bool> = (0..7).map(|number| of(number)["extras"]["nyxara"]["laid"] == true).collect();
+    assert_eq!(laid, [false, false, false, true, false, false, true]);
+    // what has a picture keeps its colours; without one, glass is dark and clear, and what only lies there cannot be seen
+    assert!((0..4).all(|number| colour(number).is_null()));
+    assert_eq!((colour(4), colour(5)[3].as_f64().map(|there| there as f32), colour(6)), (&json!([0.0, 0.0, 0.0, 0.0]), Some(PANE[3]), &json!([0.0, 0.0, 0.0, 0.0])));
+    // the shape that is never shown is still there, for when the file is taken back
+    assert_eq!(json["meshes"][0]["primitives"].as_array().unwrap().len(), 7);
 }
 
 #[test]
@@ -191,7 +227,7 @@ fn sets_of_vertices_are_points() {
     let (mut contents, first) = file(&[one(square())], &[]);
     // the first buffer in the file is that of the vertices; its address goes into a list
     let buffer = search(&Resource::new(&contents, first))[0].models[0].geometries[0].1.vertices;
-    use crate::resource::making::Put;
+    use nyxara_core::resource::making::Put;
     contents.put_address(0x20, buffer);
     contents.put_address(0x10, 0x20);
     contents.put(0x18, 1u16.to_le_bytes());
@@ -235,6 +271,21 @@ fn materials_and_their_pictures() {
     assert_eq!(data[view["byteOffset"].as_u64().unwrap() as usize..][..3], [6; 3]);
 }
 
+/// The game leaves out the third number of a normal. Other programs need it; Nyxara's own window works it out itself.
+#[test]
+fn normals_are_upright_for_other_programs() {
+    let drawable = Drawable { geometries: vec![triangle(0)], diffuse: vec![None], bump: vec![Some(5)], ..Default::default() };
+    let down = nyxara_formats::picture::quick_png(1, 1, &[128, 218, 0, 255]).unwrap();
+    for (shown, pixel) in [(false, [128, 37, 217, 255]), (true, [128, 218, 0, 255])] {
+        let glb = gltf::glb_with("it", std::slice::from_ref(&drawable), &mut |_| Some(down.clone()), &Extras { shown, ..Extras::default() }).unwrap();
+        let (json, data) = gltf::parts(&glb);
+        assert_eq!(json["asset"]["extras"]["normals"] == "up", !shown);
+        let view = &json["bufferViews"][json["images"][0]["bufferView"].as_u64().unwrap() as usize];
+        let [start, length] = ["byteOffset", "byteLength"].map(|name| view[name].as_u64().unwrap() as usize);
+        assert_eq!(nyxara_formats::picture::Picture::read(&data[start..start + length]).unwrap().bytes, pixel);
+    }
+}
+
 /// Everything a file can have: all sets of places in pictures, regions, surfaces with more to them, forms and movement.
 #[test]
 fn a_file_with_everything() {
@@ -258,7 +309,7 @@ fn a_file_with_everything() {
         name: "wave".into(), rate: 2.0, forms: vec![vec![0.0], vec![0.5], vec![1.0]],
         bones: vec![turn(2, vec![still, [0.0, 1.0, 0.0, 0.0], still]), turn(99, vec![still; 3]), BoneMove { bone: 0, turns: None, places: Some(vec![[1.0; 3]; 3]) }],
     }];
-    let glb = gltf::glb_with("it", std::slice::from_ref(&drawable), &mut |_| None, &Extras { all: true, weld: true, moves: &moves }).unwrap();
+    let glb = gltf::glb_with("it", std::slice::from_ref(&drawable), &mut |_| None, &Extras { all: true, weld: true, moves: &moves, ..Extras::default() }).unwrap();
     let (json, data) = gltf::parts(&glb);
     let accessor = |number: &Value| &json["accessors"][number.as_u64().unwrap() as usize];
     let primitive = &json["meshes"][0]["primitives"][0];
@@ -267,7 +318,7 @@ fn a_file_with_everything() {
     assert_eq!((&accessor(&primitive["attributes"]["POSITION"])["count"], &accessor(&primitive["indices"])["count"]), (&json!(4), &json!(6)));
     // the picture's x goes along x, and its y is on the left of that
     let view = &json["bufferViews"][accessor(&primitive["attributes"]["TANGENT"])["bufferView"].as_u64().unwrap() as usize];
-    let floats: Vec<f32> = crate::resource::values(&data[view["byteOffset"].as_u64().unwrap() as usize..][..16]).collect();
+    let floats: Vec<f32> = nyxara_core::resource::values(&data[view["byteOffset"].as_u64().unwrap() as usize..][..16]).collect();
     assert_eq!(floats, [1.0, 0.0, 0.0, 1.0]);
     let form = accessor(&primitive["targets"][0]["POSITION"]);
     assert_eq!((&form["sparse"]["count"], &form["max"], &json["meshes"][0]["extras"]["targetNames"]), (&json!(1), &json!([0.0, 2.0, 0.0]), &json!(["smile"])));
@@ -390,7 +441,7 @@ fn a_model_without_a_list_of_shaders() {
 /// The list for the next but one level is where a drawable 16 bytes further on would have its finest one.
 #[test]
 fn coarser_levels_are_no_drawables() {
-    use crate::resource::making::Put;
+    use nyxara_core::resource::making::Put;
     let (mut contents, first) = file(&[Making { bounds: [0.0; 12], ..one(square()) }], &[]);
     let at = search(&Resource::new(&contents, first))[0].at;
     let finest = Resource::new(&contents, first).near(at + LEVELS[0]).unwrap();
@@ -405,7 +456,7 @@ fn coarser_levels_are_no_drawables() {
 fn models_of_the_game() {
     use rayon::prelude::*;
     use std::sync::Mutex;
-    let Some((folder, ctx)) = crate::tests::game() else { return };
+    let Some((folder, ctx)) = nyxara_core::testing::game() else { return };
     let step: usize = std::env::var("NYXARA_STEP").ok().and_then(|step| step.parse().ok()).unwrap_or(10);
     #[derive(Default)]
     struct Seen {

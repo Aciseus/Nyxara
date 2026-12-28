@@ -1,6 +1,6 @@
-use super::*;
-use crate::pso::making::{item, Making, Put::{self, *}};
 use nyxara_core::hash::joaat;
+use nyxara_formats::models::vehicle::recipe::*;
+use nyxara_formats::pso::making::{item, Making, Put::{self, *}};
 
 const RECIPE: u32 = 0xAAAA_0001;
 const PLACE: u32 = 0xAAAA_0002;

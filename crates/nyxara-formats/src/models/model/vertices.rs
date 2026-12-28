@@ -2,9 +2,9 @@
 //! starts, how many bytes a vertex has there, and the number of the format. A column holds one kind of value for all
 //! vertices, one after another.
 
-use super::meshlets::length;
-use crate::resource::{Resource, Value};
-use anyhow::{bail, Context, Result};
+use nyxara_core::error::{bail, Context, Result};
+use nyxara_core::resource::{Resource, Value};
+use nyxara_formats::models::model::meshlets::length;
 
 pub const POSITION: usize = 0;
 pub const NORMAL: usize = 4;

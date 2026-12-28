@@ -4,13 +4,15 @@
 //! `extras`, and as some programs drop these, the names of the materials have them too.
 
 mod extras;
+mod lines;
 
 pub use extras::{BoneMove, Extras, Move, Placed};
+pub use lines::lines;
 
-use super::vertices::bounds;
-use super::{Bone, Drawable, Geometry};
-use crate::picture::{png_file, Picture, Pixel};
-use anyhow::{ensure, Context, Result};
+use nyxara_core::error::{ensure, Context, Result};
+use nyxara_formats::models::model::vertices::bounds;
+use nyxara_formats::models::model::{drawn, Bone, Drawable, Geometry};
+use nyxara_formats::picture::{png_file, Picture};
 use png::ColorType;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -22,6 +24,9 @@ const WORDS: u32 = 5125;
 const FLOATS: u32 = 5126;
 const VERTICES: u32 = 34962;
 const TRIANGLES: u32 = 34963;
+
+/// The colour of glass and water without a picture, and how much of what is behind it they hide.
+pub const PANE: [f32; 4] = [0.05, 0.06, 0.07, 0.4];
 
 /// Looks up the PNG file of a texture.
 pub type Pictures<'a> = &'a mut dyn FnMut(u64) -> Option<Vec<u8>>;
@@ -45,18 +50,22 @@ pub fn bone_name(bone: &Bone) -> String {
     if bone.name.is_empty() { format!("{:08x}", bone.hash) } else { bone.name.clone() }
 }
 
-/// The third number of each normal, if a picture of normals leaves it out: these have no blue at all.
-fn with_depth(png: &[u8]) -> Option<Vec<u8>> {
-    let mut picture = Picture::read(png).ok().filter(|picture| picture.pixel == Pixel::Rgba8)?;
-    if picture.bytes.chunks_exact(4).any(|pixel| pixel[2] != 0) {
-        return None;
+/// A picture of the game's normals as other programs want it. In the game's, green says how far a normal leans down the picture;
+/// glTF and Blender want how far it leans up, and would show every dent as a bump. If the third number of each normal is left out,
+/// which is when there is no blue at all, it is worked out too.
+pub fn upright(png: &[u8]) -> Option<Vec<u8>> {
+    let picture = Picture::read(png).ok()?;
+    let mut pixels = picture.rgba();
+    let flat = pixels.chunks_exact(4).all(|pixel| pixel[2] == 0);
+    for pixel in pixels.chunks_exact_mut(4) {
+        pixel[1] = 255 - pixel[1];
+        if flat {
+            let [x, y] = [pixel[0], pixel[1]].map(|number| f32::from(number) / 127.5 - 1.0);
+            let depth = (1.0 - x * x - y * y).max(0.0).sqrt();
+            pixel[2] = ((depth + 1.0) * 127.5).round() as u8;
+        }
     }
-    for pixel in picture.bytes.chunks_exact_mut(4) {
-        let [x, y] = [pixel[0], pixel[1]].map(|number| f32::from(number) / 127.5 - 1.0);
-        let depth = (1.0 - x * x - y * y).max(0.0).sqrt();
-        pixel[2] = ((depth + 1.0) * 127.5).round() as u8;
-    }
-    png_file(picture.width, picture.height, ColorType::Rgba, &picture.bytes).ok()
+    png_file(picture.width, picture.height, ColorType::Rgba, &pixels).ok()
 }
 
 /// A list in the file's JSON. Its items are known by their number.
@@ -95,6 +104,7 @@ struct Writer {
     changing: Vec<(usize, usize)>,
     all: bool,
     weld: bool,
+    shown: bool,
 }
 
 /// The extensions that the materials use.
@@ -127,7 +137,7 @@ impl Writer {
             return *known;
         }
         let texture = pictures(hash).map(|png| {
-            let png = if normals { with_depth(&png).unwrap_or(png) } else { png };
+            let png = if normals && !self.shown { upright(&png).unwrap_or(png) } else { png };
             let sum = {
                 use std::hash::{DefaultHasher, Hash, Hasher};
                 let mut hasher = DefaultHasher::new();
@@ -151,6 +161,11 @@ impl Writer {
     /// How a shader looks, still without a name.
     fn look(&mut self, drawable: &Drawable, shader: usize, pictures: Pictures) -> Value {
         let map = |maps: &[Option<u64>]| maps.get(shader).copied().flatten();
+        let clear = drawable.clear.get(shader).copied().unwrap_or(drawn::SOLID);
+        if clear == drawn::UNSEEN {
+            // the shape stays in the file, so that one that was changed elsewhere can be taken back, but no program shows it
+            return json!({ "alphaMode": "MASK", "alphaCutoff": 0.5, "pbrMetallicRoughness": { "baseColorFactor": [0.0, 0.0, 0.0, 0.0], "metallicFactor": 0.0 } });
+        }
         let mut surface = json!({ "metallicFactor": 0.0, "roughnessFactor": 0.8 });
         let mut look = json!({ "doubleSided": true });
         if let Some(colours) = map(&drawable.diffuse).and_then(|hash| self.picture(hash, false, &mut *pictures)) {
@@ -172,12 +187,26 @@ impl Writer {
                 surface["roughnessFactor"] = finish.rough.into();
             }
         }
-        match drawable.clear.get(shader) {
-            Some(1) => {
+        // without a picture nothing says how much one sees through it
+        let bare = surface["baseColorTexture"].is_null() && surface["baseColorFactor"].is_null();
+        match clear {
+            drawn::HOLES => {
                 look["alphaMode"] = "MASK".into();
                 look["alphaCutoff"] = 0.5.into();
             }
-            Some(2) => look["alphaMode"] = "BLEND".into(),
+            drawn::SHEER => {
+                look["alphaMode"] = "BLEND".into();
+                if bare {
+                    surface["baseColorFactor"] = json!(PANE);
+                    surface["roughnessFactor"] = 0.05.into();
+                }
+            }
+            drawn::LAID => {
+                look["alphaMode"] = "BLEND".into();
+                look["extras"] = json!({ "nyxara": { "laid": true } });
+                // it only changes the relief of what is below
+                if bare { surface["baseColorFactor"] = json!([0.0, 0.0, 0.0, 0.0]); }
+            }
             _ => {}
         }
         look["pbrMetallicRoughness"] = surface;
@@ -322,6 +351,10 @@ impl Writer {
             "scenes": [{ "nodes": self.roots }],
             "buffers": [{ "byteLength": self.data.len() }],
         });
+        if !self.shown {
+            // the 3D view takes files of Nyxara without this for ones with the game's own normals, as all were before
+            file["asset"]["extras"] = json!({ "normals": "up" });
+        }
         if !self.textures.0.is_empty() {
             const REPEAT: u32 = 10497;
             file["samplers"] = json!([{ "wrapS": REPEAT, "wrapT": REPEAT }]);
@@ -394,7 +427,7 @@ pub fn scene(models: &[(String, Vec<Drawable>)], placed: &[Placed], pictures: Pi
 
 /// The same with more in it.
 pub fn glb_with(name: &str, drawables: &[Drawable], pictures: Pictures, extras: &Extras) -> Result<Vec<u8>> {
-    let mut writer = Writer { all: extras.all, weld: extras.weld, ..Writer::default() };
+    let mut writer = Writer { all: extras.all, weld: extras.weld, shown: extras.shown, ..Writer::default() };
     for (number, drawable) in drawables.iter().enumerate() {
         let own = if drawable.name.is_empty() { format!("{name}_{number}") } else { drawable.name.clone() };
         writer.drawable(&own, drawable, number, &mut *pictures);
@@ -406,7 +439,7 @@ pub fn glb_with(name: &str, drawables: &[Drawable], pictures: Pictures, extras: 
 /// The JSON of a glTF file and its data.
 #[cfg(test)]
 pub fn parts(file: &[u8]) -> (Value, &[u8]) {
-    let word = |at: usize| crate::resource::value::<u32>(file, at).unwrap() as usize;
+    let word = |at: usize| nyxara_core::resource::value::<u32>(file, at).unwrap() as usize;
     let data = 20 + word(12);
     assert_eq!((&file[..4], word(4), word(8), &file[16..20], &file[data + 4..data + 8]), (&b"glTF"[..], 2, file.len(), &b"JSON"[..], &b"BIN\0"[..]));
     assert_eq!((data % 4, word(data), word(data) % 4), (0, file.len() - data - 8, 0));
@@ -415,13 +448,14 @@ pub fn parts(file: &[u8]) -> (Value, &[u8]) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_formats::models::model::gltf::*;
 
     #[test]
-    fn normals_get_their_depth() {
-        let png = |pixels: &[u8]| png_file(2, 1, ColorType::Rgba, pixels).unwrap();
-        let picture = Picture::read(&with_depth(&png(&[128, 128, 0, 255, 218, 128, 0, 255])).unwrap()).unwrap();
-        assert_eq!(picture.bytes, [128, 128, 255, 255, 218, 128, 217, 255]);
-        assert!(with_depth(&png(&[128, 128, 0, 255, 128, 128, 255, 255])).is_none() && with_depth(b"no picture").is_none());
+    fn normals_lean_up_and_get_their_depth() {
+        let made = |pixels: &[u8]| Picture::read(&upright(&png_file(2, 1, ColorType::Rgba, pixels).unwrap()).unwrap()).unwrap().bytes;
+        assert_eq!(made(&[128, 128, 0, 255, 128, 218, 0, 255]), [128, 127, 255, 255, 128, 37, 217, 255]);
+        // depth that is there stays, and so does alpha
+        assert_eq!(made(&[128, 0, 128, 7, 200, 255, 128, 255]), [128, 255, 128, 7, 200, 0, 128, 255]);
+        assert!(upright(b"no picture").is_none());
     }
 }

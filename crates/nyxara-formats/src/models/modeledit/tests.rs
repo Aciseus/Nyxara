@@ -1,7 +1,7 @@
-use super::*;
-use crate::model::gltf::parts;
-use crate::model::making::{file, one, square, Making, Model, Shape as MakingShape};
-use crate::resource::{half, value, Resource};
+use nyxara_core::resource::{half, value, Resource};
+use nyxara_formats::model::gltf::parts;
+use nyxara_formats::model::making::{file, one, square, Making, Model, Shape as MakingShape};
+use nyxara_formats::models::modeledit::*;
 use serde_json::{json, Value};
 
 fn game_file() -> (Vec<u8>, usize) {
@@ -186,9 +186,9 @@ fn skeletons_have_to_stay() {
         columns: square().columns.into_iter().chain([(16, 4, 0x1C, [255, 0, 0, 0].repeat(4)), (20, 4, 0x1E, vec![0; 16])]).collect(),
         ..square()
     });
-    let mut arm = crate::model::Bone { name: "arm".into(), parent: Some(0), ..crate::model::Bone::unknown(2) };
+    let mut arm = nyxara_formats::model::Bone { name: "arm".into(), parent: Some(0), ..nyxara_formats::model::Bone::unknown(2) };
     arm.translation = [1.0, 2.0, 3.0];
-    making.bones = vec![crate::model::Bone::unknown(1), arm];
+    making.bones = vec![nyxara_formats::model::Bone::unknown(1), arm];
     let own = file(&[making], &[]);
     let plain = exported(&own, |_| {});
     assert_eq!(apply(&own.0, own.1, &plain).unwrap(), own.0);
@@ -249,7 +249,7 @@ fn there_and_back(contents: &[u8], first: usize) -> Result<usize> {
 fn models_of_the_game_come_back() {
     use rayon::prelude::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    let Some((folder, ctx)) = crate::tests::game() else { return };
+    let Some((folder, ctx)) = nyxara_core::testing::game() else { return };
     let step: usize = std::env::var("NYXARA_STEP").ok().and_then(|step| step.parse().ok()).unwrap_or(40);
     let (good, meshlets) = (AtomicUsize::new(0), AtomicUsize::new(0));
     let failed = std::sync::Mutex::new(Vec::new());

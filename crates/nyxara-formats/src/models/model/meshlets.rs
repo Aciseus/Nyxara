@@ -4,8 +4,8 @@
 //! The buffer has the numbers of meshlets, triangles and vertices, then a record of 16 bytes for each meshlet, all
 //! triangles, and all lists of vertices.
 
-use crate::resource::Resource;
-use anyhow::{ensure, Context, Result};
+use nyxara_core::error::{ensure, Context, Result};
+use nyxara_core::resource::Resource;
 use std::ops::Range;
 
 pub struct Meshlet {

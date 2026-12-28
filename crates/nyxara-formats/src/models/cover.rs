@@ -3,7 +3,7 @@
 //! it that one does not see (`leave_out`). For parts without that, this finds the covered skin by its place (`hide`). It also
 //! sees to it that nobody stands there with nothing on.
 
-use crate::model::Drawable;
+use nyxara_formats::model::Drawable;
 use std::collections::HashMap;
 
 const TOPS: &[&str] = &["shirt", "tshirt", "tanktop", "sweatshirt", "sweater", "hoodie", "basetops", "bodice", "vest", "bra"];
@@ -271,8 +271,8 @@ pub fn hide(all: &mut [Drawable], told: &[bool]) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::model::Geometry;
+    use nyxara_formats::model::Geometry;
+    use nyxara_formats::models::cover::*;
 
     fn sheet(name: &str, y: f32, wide: f32) -> Drawable {
         let g = Geometry { positions: vec![[0.0, y, 0.0], [wide, y, 0.0], [0.0, y, wide], [1.0, y, 1.0], [1.1, y, 1.0], [1.0, y, 1.1]], uvs: None, normals: vec![[0.0, 1.0, 0.0]; 6], indices: vec![0, 1, 2, 3, 4, 5], shader: 0, joints: Vec::new(), weights: Vec::new(), ..Default::default() };

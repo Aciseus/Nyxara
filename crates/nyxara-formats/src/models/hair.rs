@@ -15,10 +15,17 @@
 //! The dyes: `hair_color_presets_database` gives each preset four colours of `hair_color_database`, and each of those is a ramp
 //! of four, from root to tip, with a curve. What the lists mean was found by looking at them, and with public
 //! notes on the format; the code is our own.
+//!
+//! `shape.rs` has how single hairs wave and curl. What is grown here becomes ribbons, to look at, or `cards.rs` makes a few
+//! hundred textured cards of it for games, or `curves.rs` writes the hairs themselves for programs that draw hair.
 
-use crate::model::{Drawable, Geometry, More};
-use crate::surface::linear;
-use anyhow::{Context, Result};
+pub mod cards;
+pub mod curves;
+mod shape;
+
+use nyxara_core::error::{Context, Result};
+use nyxara_formats::model::{Drawable, Geometry, More};
+use nyxara_formats::surface::linear;
 use std::collections::HashMap;
 
 /// Light runs along hairs as a band.
@@ -38,6 +45,50 @@ pub struct Strands {
     /// The hashes of the bones it hangs on, and which of them each guide follows, with weights.
     pub bones: Vec<u32>,
     pub held: Vec<([u8; 8], [u8; 8])>,
+    /// Where the root of each guide is on the picture of the skin, or nothing.
+    pub uvs: Vec<[f32; 2]>,
+    shape: shape::Shape,
+}
+
+/// The bones that a hair follows, places on a skeleton, and how much each, of 255.
+type Follows = ([u16; 8], [u8; 8]);
+
+/// A hair that has grown.
+#[derive(Clone, Default)]
+pub struct Hair {
+    pub line: Vec<[f32; 3]>,
+    /// For each point its colour, linear, and how wide the hair is there, in metres.
+    pub colours: Vec<[f32; 3]>,
+    pub widths: Vec<f32>,
+    /// Where its root is on the picture of the skin.
+    pub uv: [f32; 2],
+    /// Which of the four colours of its dye it has.
+    pub which: u8,
+    /// The number of the bundle it is in, from 1, or 0 for one that stands alone.
+    pub bundle: u32,
+    pub follows: Option<Follows>,
+}
+
+/// All hair of one part of a character.
+pub struct Grown {
+    pub name: String,
+    pub hairs: Vec<Hair>,
+    /// The lines between which it grew.
+    pub guides: Vec<Vec<[f32; 3]>>,
+    /// The middle of the head, or of what it grows on.
+    pub middle: [f32; 3],
+}
+
+/// What hair is made into.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum As {
+    /// A ribbon for each hair, or for a few if there are too many.
+    #[default]
+    Ribbons,
+    /// A few hundred cards with a picture of hairs.
+    Cards,
+    /// Every hair as a line.
+    Hairs,
 }
 
 fn u16_at(d: &[u8], o: usize) -> Option<u16> {
@@ -87,7 +138,9 @@ fn table(d: &[u8], t: usize) -> Option<Strands> {
         (Some(b), Some(w)) => b.chunks_exact(8).zip(w.chunks_exact(8)).map(|(b, w)| (b.try_into().unwrap(), w.try_into().unwrap())).collect(),
         _ => Vec::new(),
     };
-    Some(Strands { guides, points, triangles, grown, at: places, bundles, bones, held })
+    let uvs = list(2, 4 * guides).filter(|_| at(2) != Some(0)).map_or(Vec::new(), |b| b.chunks_exact(4).map(|b| [half(b), half(&b[2..])]).collect());
+    let shape = shape::Shape::read(d, t, guides, |number, bytes| list(number, bytes).filter(|_| at(number) != Some(0)).map(<[u8]>::to_vec));
+    Some(Strands { guides, points, triangles, grown, at: places, bundles, bones, held, uvs, shape })
 }
 
 /// The colours of a dye: for each of the four a hair may have, nine steps from its root to its tip, linear.
@@ -114,7 +167,7 @@ impl Dye {
 
 /// Gives fur the colours of the coat it grows from, which has the animal's markings: each hair those of the picture where its
 /// root is. `skin` is what the fur grows on, with its pictures (width, height, RGBA). The hairs keep how light they are.
-pub fn coat<'a>(fur: impl Iterator<Item = &'a mut Drawable>, skin: &[(&Geometry, (u32, u32, &[u8]))]) {
+pub fn coat<'a>(fur: impl Iterator<Item = &'a mut Hair>, skin: &[(&Geometry, (u32, u32, &[u8]))]) {
     let all = || skin.iter().flat_map(|s| &s.0.positions);
     let (low, high) = all().fold(([f32::MAX; 3], [f32::MIN; 3]), |(a, b), p| ([0, 1, 2].map(|k| a[k].min(p[k])), [0, 1, 2].map(|k| b[k].max(p[k]))));
     let step = (0..3).map(|k| (high[k] - low[k]) / 300.0).fold(0.004, f32::max);
@@ -161,18 +214,10 @@ pub fn coat<'a>(fur: impl Iterator<Item = &'a mut Drawable>, skin: &[(&Geometry,
         let near = (0..27).filter_map(|i| spots.get(&[c[0] + i % 3 - 1, c[1] + i / 3 % 3 - 1, c[2] + i / 9 - 1])).flatten();
         near.map(|s| { let d = sub(s.0, p); (dot(d, d), s.1) }).min_by(|a, b| a.0.total_cmp(&b.0)).map_or(mean, |s| s.1)
     };
-    for g in fur.flat_map(|d| &mut d.geometries).filter(|g| g.tints.len() == g.positions.len()) {
-        // a ribbon is a run of pairs that quads join (`ribbons`)
-        let mut joined = vec![false; g.tints.len() / 2 + 1];
-        g.indices.chunks_exact(6).for_each(|q| joined[q[0] as usize / 2 + 1] = true);
-        let mut own = mean;
-        for i in 0..g.tints.len() / 2 {
-            if !joined[i] {
-                own = under([0, 1, 2].map(|k| (g.positions[2 * i][k] + g.positions[2 * i + 1][k]) / 2.0));
-            }
-            for t in &mut g.tints[2 * i..2 * i + 2] {
-                *t = [0, 1, 2].map(|k| (t[k] * own[k]).min(1.0));
-            }
+    for hair in fur {
+        let own = under(hair.line[0]);
+        for colour in &mut hair.colours {
+            *colour = [0, 1, 2].map(|k| (colour[k] * own[k]).min(1.0));
         }
     }
 }
@@ -337,10 +382,12 @@ pub struct Held<'a> {
     pub head: u16,
 }
 
-/// Ribbons for the hair of `name`, its pieces in `all`. They lie flat on a head whose middle is `middle` and follow its bones.
-pub fn ribbons(name: &str, all: &[Strands], middle: Option<[f32; 3]>, dye: &Dye, held: Option<&Held>, cap: Option<&Cap>) -> Option<Drawable> {
+/// Grows the hair of `name`, its pieces in `all`. It lies flat on a head whose middle is `middle` and follows its bones. With `every`
+/// all hairs grow that the game grows, each as wide as there; without, more than can be drawn become fewer, wider ones.
+pub fn grow(name: &str, all: &[Strands], middle: Option<[f32; 3]>, dye: &Dye, held: Option<&Held>, cap: Option<&Cap>, every: bool) -> Option<Grown> {
+    /// More than this and no program opens the file.
+    const MOST: f32 = 400_000.0;
     let k = kind(name);
-    // every hair the game grows; more than can be drawn become fewer, wider ones
     let count = |s: &Strands| s.bundles.iter().map(|b| b.0[0].max(1) as f32).sum::<f32>() + s.grown.iter().map(|g| g[0] as f32 + g[1] as f32).sum::<f32>();
     let whole: f32 = all.iter().map(count).sum();
     if whole < 1.0 {
@@ -349,62 +396,37 @@ pub fn ribbons(name: &str, all: &[Strands], middle: Option<[f32; 3]>, dye: &Dye,
     // a file that gives no numbers grows some between its guides anyway
     let bare = all.iter().all(|s| s.grown.iter().all(|g| g[0] == 0 && g[1] == 0));
     let faces: usize = all.iter().map(|s| s.triangles.len()).sum();
-    let share = if bare { 1.0 } else { (k.most / whole).min(1.0) };
-    let wide = k.wide * (1.0 / share).powf(0.7).min(2.6);
+    // a curl needs many points, so there can be fewer of them
+    let most = if every { MOST } else if all.iter().all(|s| s.shape.is_plain()) { k.most } else { k.most * 0.6 };
+    let share = if bare { 1.0 } else { (most / whole).min(1.0) };
+    let wide = if every { k.wide.min(0.0004) } else { k.wide * (1.0 / share).powf(0.7).min(2.6) };
     let middle = middle.unwrap_or_else(|| {
         let roots: Vec<[f32; 3]> = all.iter().flat_map(|s| (0..s.guides).map(|g| s.at[g * s.points])).collect();
         [0, 1, 2].map(|a| roots.iter().map(|p| p[a]).sum::<f32>() / roots.len() as f32)
     });
-    let mut g = Geometry::default();
+    let (mut hairs, mut guides) = (Vec::new(), Vec::new());
     let mut luck = Chance(0x9E37_79B9);
+    let mut bundles = 0;
     for s in all {
         let guide = |i: u16| &s.at[i as usize * s.points..(i as usize + 1) * s.points];
-        let long = |l: &[[f32; 3]]| l.windows(2).map(|w| { let d = sub(w[1], w[0]); dot(d, d).sqrt() }).sum::<f32>();
         // a short hair needs few bends to look round, and none needs more than twelve
-        let steps = |far: f32| -> Vec<usize> { let n = s.points.min(if far < 0.012 { 3 } else if far < 0.05 { 5 } else if far < 0.2 { 8 } else { 12 }); (0..n).map(|i| i * (s.points - 1) / (n - 1)).collect() };
+        let bends = |far: f32| s.points.min(if far < 0.012 { 3 } else if far < 0.05 { 5 } else if far < 0.2 { 8 } else { 12 });
         // the bones each guide follows, as places on the skeleton
-        let follow: Vec<([u16; 8], [u8; 8])> = held.map_or(Vec::new(), |h| {
+        let follows: Vec<Follows> = held.map_or(Vec::new(), |h| {
             let known: Vec<u16> = s.bones.iter().map(|&b| (h.bone)(b).unwrap_or(h.head)).collect();
             (0..s.guides).map(|i| {
                 let (b, w) = s.held.get(i).copied().unwrap_or(([0; 8], [255, 0, 0, 0, 0, 0, 0, 0]));
                 if w.iter().all(|&w| w == 0) { ([h.head, 0, 0, 0, 0, 0, 0, 0], [255, 0, 0, 0, 0, 0, 0, 0]) } else { (b.map(|b| known.get(b as usize).copied().unwrap_or(h.head)), w) }
             }).collect()
         });
-        let grow = |g: &mut Geometry, luck: &mut Chance, line: &[[f32; 3]], own: u16, far: f32| {
-            let n = line.len();
-            let drawn = (luck.next() * 254.0) as u8;
-            let which = s.bundles[own as usize].1.iter().filter(|&&l| drawn >= l).count();
-            // a hair is as wide and as light as chance has it, and darker where the others cover it
-            let (w, light, lean) = (wide * (0.75 + 0.5 * luck.next()), 0.8 + 0.4 * luck.next(), 1.1 * (luck.next() - 0.5));
-            for (i, p) in line.iter().enumerate() {
-                let along = unit(sub(line[(i + 1).min(n - 1)], line[i.saturating_sub(1)]));
-                let side = unit(cross(along, unit(sub(*p, middle))));
-                let up = unit(cross(side, along));
-                let (side, up) = (unit([0, 1, 2].map(|a| side[a] + up[a] * lean)), unit([0, 1, 2].map(|a| up[a] - side[a] * lean)));
-                let t = i as f32 / (n - 1) as f32;
-                let w = w * (1.0 - 0.8 * t * t);
-                let shade = light * if far > 0.02 { 0.5 + 0.5 * (t * 4.0).min(1.0) } else { 0.9 };
-                let c = dye.at(which, t).map(|v| v * shade);
-                for e in [-0.5, 0.5] {
-                    g.positions.push([0, 1, 2].map(|a| p[a] + side[a] * w * e));
-                    g.normals.push(unit([0, 1, 2].map(|a| up[a] + side[a] * e * 1.3)));
-                    g.tints.push(c);
-                    if let Some(f) = follow.get(own as usize) {
-                        g.joints.push(f.0);
-                        g.weights.push(f.1);
-                    }
-                }
-                if i > 0 {
-                    let b = g.positions.len() as u32 - 4;
-                    g.indices.extend([b, b + 1, b + 2, b + 2, b + 1, b + 3]);
-                }
-            }
-        };
-        // a bundle: hairs beside one line, closer together towards the tip
-        let bundle = |g: &mut Geometry, luck: &mut Chance, line: &[[f32; 3]], own: u16, hairs: usize, wide: f32, far: f32| {
+        let wide = if every && s.shape.wide > 0.0 { s.shape.wide } else { wide };
+        // hairs beside one line, closer together towards the tip
+        let mut bundle = |luck: &mut Chance, line: &[[f32; 3]], own: u16, uv: [f32; 2], many: usize, reach: f32| {
             let first = unit(sub(line[1], line[0]));
-            for _ in 0..hairs {
-                let (a, r) = (luck.next() * std::f32::consts::TAU, wide * luck.next().sqrt());
+            let out = unit(sub(line[0], middle));
+            if many > 1 { bundles += 1; }
+            for _ in 0..many {
+                let (a, r) = (luck.next() * std::f32::consts::TAU, reach * luck.next().sqrt());
                 let x = unit(cross(first, if first[2].abs() < 0.9 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] }));
                 let y = cross(first, x);
                 let off = [0, 1, 2].map(|k| (x[k] * a.cos() + y[k] * a.sin()) * r);
@@ -414,51 +436,100 @@ pub fn ribbons(name: &str, all: &[Strands], middle: Option<[f32; 3]>, dye: &Dye,
                     let (flat, much) = (dot(off, along), 1.0 - 0.55 * i as f32 / end as f32);
                     [0, 1, 2].map(|k| p[k] + (off[k] - along[k] * flat) * much)
                 }).collect();
-                let Some(one) = cap.map_or(Some(one.clone()), |c| c.press(one)) else { continue };
-                grow(g, luck, &one, own, far);
+                let bends = bends(shape::length(&one));
+                let one = s.shape.lay(&one, bends, own as usize, out, luck);
+                let Some(line) = cap.map_or(Some(one.clone()), |c| c.press(one)) else { continue };
+                let drawn = (luck.next() * 254.0) as u8;
+                let which = s.bundles[own as usize].1.iter().filter(|&&l| drawn >= l).count();
+                let last = (line.len() - 1) as f32;
+                let along = || (0..line.len()).map(|i| i as f32 / last);
+                hairs.push(Hair {
+                    colours: along().map(|t| dye.at(which, t)).collect(),
+                    widths: along().map(|t| wide * s.shape.left(t)).collect(),
+                    uv, which: which as u8, bundle: if many > 1 { bundles } else { 0 }, follows: follows.get(own as usize).copied(), line,
+                });
             }
         };
+        let uv = |guide: u16| s.uvs.get(guide as usize).copied().unwrap_or_default();
         for (f, n) in s.triangles.iter().zip(&s.grown) {
             let [a, b, c] = f.map(guide);
-            let far = long(a);
-            let steps = steps(far);
             let between = |luck: &mut Chance| {
                 let (mut u, mut v) = (luck.next(), luck.next());
                 if u + v > 1.0 {
                     (u, v) = (1.0 - u, 1.0 - v);
                 }
                 let own = if u > v && u > 1.0 - u - v { f[1] } else if v > 1.0 - u - v { f[2] } else { f[0] };
-                (steps.iter().map(|&i| [0, 1, 2].map(|x| a[i][x] * (1.0 - u - v) + b[i][x] * u + c[i][x] * v)).collect::<Vec<_>>(), own)
+                let root = [0, 1].map(|k| uv(f[0])[k] * (1.0 - u - v) + uv(f[1])[k] * u + uv(f[2])[k] * v);
+                ((0..s.points).map(|i| [0, 1, 2].map(|x| a[i][x] * (1.0 - u - v) + b[i][x] * u + c[i][x] * v)).collect::<Vec<_>>(), own, root)
             };
             let single = if bare { luck.whole((k.most * 0.5 / faces.max(1) as f32).min(24.0)) } else { luck.whole(n[0] as f32 * share) };
             for _ in 0..single {
-                let (line, own) = between(&mut luck);
-                bundle(&mut g, &mut luck, &line, own, 1, 0.0, far);
+                let (line, own, uv) = between(&mut luck);
+                bundle(&mut luck, &line, own, uv, 1, 0.0);
             }
-            let hairs = n[1] as f32 * share;
+            let many = n[1] as f32 * share;
             // so few hairs that a bundle would have none of them: fewer bundles
-            let sets = (n[2] as f32).min((hairs / 3.0).ceil()).max(1.0);
+            let sets = (n[2] as f32).min((many / 3.0).ceil()).max(1.0);
             for _ in 0..if n[1] > 0 { sets as usize } else { 0 } {
-                let (line, own) = between(&mut luck);
-                let much = luck.whole(hairs / sets);
-                bundle(&mut g, &mut luck, &line, own, much, s.bundles[own as usize].0[1] as f32 / 1000.0, far);
+                let (line, own, uv) = between(&mut luck);
+                let much = luck.whole(many / sets);
+                bundle(&mut luck, &line, own, uv, much, s.bundles[own as usize].0[1] as f32 / 1000.0);
             }
         }
         for i in 0..s.guides as u16 {
-            let l = guide(i);
-            let far = long(l);
-            let line: Vec<[f32; 3]> = steps(far).iter().map(|&i| l[i]).collect();
-            let ([hairs, r], _) = s.bundles[i as usize];
-            let much = luck.whole(hairs.max(1) as f32 * share);
-            bundle(&mut g, &mut luck, &line, i, much, if hairs > 1 { r as f32 / 1000.0 } else { 0.0 }, far);
+            let ([many, r], _) = s.bundles[i as usize];
+            let much = luck.whole(many.max(1) as f32 * share);
+            bundle(&mut luck, guide(i), i, uv(i), much, if many > 1 { r as f32 / 1000.0 } else { 0.0 });
+            guides.push(guide(i).to_vec());
         }
     }
-    (!g.indices.is_empty()).then(|| Drawable { geometries: vec![g], diffuse: vec![None], bump: vec![None], shine: Vec::new(), clear: Vec::new(), finish: Vec::new(), more: vec![Some(HAIRS)], bones: Vec::new(), name: name.to_string() })
+    (!hairs.is_empty()).then(|| Grown { name: name.to_string(), hairs, guides, middle })
+}
+
+/// A drawable of one shape that looks like hair.
+fn drawn(name: &str, geometry: Geometry) -> Drawable {
+    Drawable { geometries: vec![geometry], diffuse: vec![None], bump: vec![None], shine: Vec::new(), clear: Vec::new(), finish: Vec::new(), more: vec![Some(HAIRS)], bones: Vec::new(), name: name.to_string() }
+}
+
+/// A ribbon for each hair.
+pub fn ribbons(grown: &Grown) -> Drawable {
+    let mut g = Geometry::default();
+    let mut luck = Chance(0x51F1_5EED);
+    for hair in &grown.hairs {
+        let (line, n) = (&hair.line, hair.line.len());
+        let far = shape::length(line);
+        // a hair is as wide and as light as chance has it, and darker where the others cover it
+        let (much, light, lean) = (0.75 + 0.5 * luck.next(), 0.8 + 0.4 * luck.next(), 1.1 * (luck.next() - 0.5));
+        for (i, p) in line.iter().enumerate() {
+            let along = unit(sub(line[(i + 1).min(n - 1)], line[i.saturating_sub(1)]));
+            let side = unit(cross(along, unit(sub(*p, grown.middle))));
+            let up = unit(cross(side, along));
+            let (side, up) = (unit([0, 1, 2].map(|a| side[a] + up[a] * lean)), unit([0, 1, 2].map(|a| up[a] - side[a] * lean)));
+            let t = i as f32 / (n - 1) as f32;
+            let w = hair.widths[i] * much;
+            let shade = light * if far > 0.02 { 0.5 + 0.5 * (t * 4.0).min(1.0) } else { 0.9 };
+            let c = hair.colours[i].map(|v| (v * shade).min(1.0));
+            for e in [-0.5, 0.5] {
+                g.positions.push([0, 1, 2].map(|a| p[a] + side[a] * w * e));
+                g.normals.push(unit([0, 1, 2].map(|a| up[a] + side[a] * e * 1.3)));
+                g.tints.push(c);
+                if let Some((joints, weights)) = hair.follows {
+                    g.joints.push(joints);
+                    g.weights.push(weights);
+                }
+            }
+            if i > 0 {
+                let b = g.positions.len() as u32 - 4;
+                g.indices.extend([b, b + 1, b + 2, b + 2, b + 1, b + 3]);
+            }
+        }
+    }
+    drawn(&grown.name, g)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_formats::models::hair::*;
 
     /// Three guides of four points and the triangle between them.
     fn file(swings: bool, third: bool) -> Vec<u8> {
@@ -498,15 +569,13 @@ mod tests {
     fn fur_is_as_the_coat_under_its_roots() {
         // a square metre that is black on the left and white on the right, with a hair on each side that leans to the other
         let skin = Geometry { positions: vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]], uvs: Some(vec![[0.0, 0.0], [0.99, 0.0], [0.0, 0.99], [0.99, 0.99]]), indices: vec![0, 1, 2, 2, 1, 3], ..Default::default() };
-        let hair = |x: f32, to: f32| [[x, 0.5, 0.0], [x, 0.501, 0.0], [to, 0.5, 0.1], [to, 0.501, 0.1]];
-        let fur = Geometry { positions: [hair(0.2, 0.8), hair(0.8, 0.2)].concat(), tints: vec![[0.5; 3]; 8], indices: vec![0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7], ..Default::default() };
-        let mut d = [Drawable { name: "crm_x_fur_body_short_00".into(), geometries: vec![fur], diffuse: Vec::new(), bump: Vec::new(), shine: Vec::new(), clear: Vec::new(), finish: Vec::new(), more: Vec::new(), bones: Vec::new() }];
-        coat(d.iter_mut(), &[(&skin, (2, 1, &[0, 0, 0, 255, 255, 255, 255, 255]))]);
-        let t: Vec<f32> = d[0].geometries[0].tints.iter().map(|t| t[0]).collect();
-        assert!(t[..4].iter().all(|v| *v < 0.01) && t[4..].iter().all(|v| (v - 0.5).abs() < 0.01), "{t:?}");
+        let hair = |x: f32, to: f32| Hair { line: vec![[x, 0.5, 0.0], [to, 0.5, 0.1]], colours: vec![[0.5; 3]; 2], ..Default::default() };
+        let mut fur = [hair(0.2, 0.8), hair(0.8, 0.2)];
+        coat(fur.iter_mut(), &[(&skin, (2, 1, &[0, 0, 0, 255, 255, 255, 255, 255]))]);
+        assert!(fur[0].colours.iter().all(|c| c[0] < 0.01) && fur[1].colours.iter().all(|c| (c[0] - 0.5).abs() < 0.01));
         // nothing to grow on: as it was
-        coat(d.iter_mut(), &[]);
-        assert!((d[0].geometries[0].tints[7][0] - 0.5).abs() < 0.01);
+        coat(fur.iter_mut(), &[]);
+        assert!((fur[1].colours[1][0] - 0.5).abs() < 0.01);
     }
 
     #[test]
@@ -531,7 +600,11 @@ mod tests {
         let mut dye = Dye::plain([1.0; 3]);
         dye.0[2] = [[0.0, 0.5, 0.0]; 9];
         let bone = |h: u32| (h == 8).then_some(3);
-        let r = ribbons("hairbob_mr1_000", &[s], None, &dye, Some(&Held { bone: &bone, head: 5 }), None).unwrap();
+        let grown = grow("hairbob_mr1_000", &[s], None, &dye, Some(&Held { bone: &bone, head: 5 }), None, false).unwrap();
+        assert_eq!((grown.guides.len(), grown.guides[1].len()), (3, 4));
+        // 20 stand alone, the others are in two bundles between the guides and one around each
+        assert_eq!((grown.hairs.iter().map(|h| h.bundle).max(), grown.hairs.iter().filter(|h| h.bundle == 0).count()), (Some(5), 20));
+        let r = ribbons(&grown);
         let g = &r.geometries[0];
         // 20 single ones, 40 in two bundles and 10 around each guide, of three stretches with two triangles each
         let hairs = g.positions.len() / 8;

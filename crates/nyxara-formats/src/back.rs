@@ -12,17 +12,19 @@
 //! - sound files: a sound of a bank, by its number and hash (`003_0427cff8.wav`), or a new one (`new_door.wav`).
 //! - `.patch.json`: changes at some places, see `patch.rs`. These come after everything else.
 
-use crate::awc::{self, Bank};
-use crate::texture::{self, Given};
-use crate::{modeledit, patch, pso, rbf, safe, texttable};
-use anyhow::{bail, ensure, Context, Result};
+use nyxara_core::error::{bail, ensure, Context, Result};
 use nyxara_core::platform::Platform;
 use nyxara_core::plugin::Plugin;
+use nyxara_core::safe;
+use nyxara_formats::awc::{self, Bank};
+use nyxara_formats::texture::{self, Given};
+use nyxara_formats::{modeledit, patch, pso, rbf, texttable};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 const SOUNDS: [&str; 5] = ["opus", "wav", "ogg", "flac", "mp3"];
 const NEW_SOUND: &str = "new_";
+const NO_FORM: &str = "only a new file of the same kind";
 
 pub fn is_sound(ending: &str) -> bool {
     SOUNDS.iter().any(|known| known.eq_ignore_ascii_case(ending))
@@ -102,8 +104,13 @@ impl Target<'_> {
             contents if contents.starts_with(b"PSIN") || contents.starts_with(rbf::MAGIC) || texttable::is_table(contents) => "game data, as .xml",
             _ if is_type("td") => "its textures, as .png or .dds in a folder of its name",
             _ if ["dr", "dd", "ft"].into_iter().any(is_type) => "a model, as .glb",
-            _ => "only a new file of the same kind",
+            _ => NO_FORM,
         }
+    }
+
+    /// Whether a form of it can be worked back into it. Others are only for reading.
+    pub fn comes_back(&self) -> bool {
+        self.contents.starts_with(b"ADAT") || !self.takes().starts_with(NO_FORM)
     }
 
     /// The one form that there can be.
@@ -198,12 +205,12 @@ impl Target<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::awc::tests::bank;
-    use crate::sound::wav_file;
-    use crate::picture::tests::Drawn as _;
-    use crate::tests::Folder;
     use nyxara_core::platform::XBOX_SERIES;
+    use nyxara_core::testing::Folder;
+    use nyxara_formats::awc::tests::bank;
+    use nyxara_formats::back::*;
+    use nyxara_formats::picture::tests::Drawn as _;
+    use nyxara_formats::sound::wav_file;
 
     fn target<'a>(name: &'a str, contents: &'a [u8], first: u64) -> Target<'a> {
         Target { plugins: &[], platform: &XBOX_SERIES, name, contents, first }
@@ -244,7 +251,7 @@ mod tests {
 
     /// A dictionary with one texture that is called Busy.
     fn dictionary() -> (Vec<u8>, u64) {
-        use crate::resource::making::Put;
+        use nyxara_core::resource::making::Put;
         const FIRST: usize = 0x200;
         let mut file = vec![0; FIRST + 0x1000];
         for (at, to) in [(0x20, 0x40), (0x30, 0x50), (0x50, 0x60), (0x90, 0x120)] {
@@ -308,7 +315,7 @@ mod tests {
     #[test]
     #[ignore = "reads the game: NYXARA_GAME_DIR=<folder> cargo test --release -- --ignored"]
     fn textures_of_the_game() {
-        let Some((game, ctx)) = crate::tests::game() else { return };
+        let Some((game, ctx)) = nyxara_core::testing::game() else { return };
         let step: usize = std::env::var("NYXARA_STEP").ok().and_then(|step| step.parse().ok()).unwrap_or(50);
         let (mut number, mut dictionaries, mut textures, mut pictures, mut left) = (0, 0, BTreeMap::new(), 0, BTreeMap::new());
         for archive in ctx.archives(&game).unwrap() {
@@ -332,7 +339,7 @@ mod tests {
                         }
                     };
                     let file = format!("{}.dds", safe(&texture.name));
-                    files.push((file.clone(), folder.file(&file, &crate::dds::write(&texture, &all))));
+                    files.push((file.clone(), folder.file(&file, &nyxara_formats::dds::write(&texture, &all))));
                     *textures.entry(texture.format.dds).or_insert(0) += 1;
                     if let (24 | 28 | 29 | 34 | 49 | 61 | 65, Ok(png)) = (texture.format.dds, texture.png()) {
                         let mut gone = contents.clone();
@@ -340,7 +347,7 @@ mod tests {
                         gone[place.clone()].fill(0);
                         let mut empty = texture;
                         empty.data.fill(0);
-                        empty.replace(&mut gone, &crate::picture::Picture::read(&png).unwrap()).unwrap();
+                        empty.replace(&mut gone, &nyxara_formats::picture::Picture::read(&png).unwrap()).unwrap();
                         empty.data = gone[place].to_vec();
                         assert!(empty.first_level().unwrap() == all[0][0], "{}/{name}/{}", archive.label, empty.name);
                         pictures += 1;

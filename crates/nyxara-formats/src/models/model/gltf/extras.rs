@@ -1,8 +1,8 @@
 //! What a glTF file can have besides what is needed to look at a model and to change it: everything that the game's file says
 //! of each vertex, surfaces with a clear coat or a soft shine, other forms of a shape, and movement.
 
-use super::{turned, Writer, BYTES, FLOATS, SHORTS, VERTICES, WORDS};
-use crate::model::{Bone, Drawable, Geometry, More};
+use nyxara_formats::model::{Bone, Drawable, Geometry, More};
+use nyxara_formats::models::model::gltf::{turned, Writer, BYTES, FLOATS, SHORTS, VERTICES, WORDS};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 
@@ -13,6 +13,8 @@ pub struct Extras<'a> {
     pub all: bool,
     /// Vertices that are the same in everything become one. Meshlets have such where they meet.
     pub weld: bool,
+    /// The file is only for Nyxara's own window, which takes the game's normals as they are.
+    pub shown: bool,
     pub moves: &'a [Move],
 }
 
