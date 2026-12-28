@@ -1,0 +1,33 @@
+[package]
+name = "nyxara-core"
+description = "Opens, decrypts, names, checks and rebuilds the RPF9 archives of GTA VI; the keys come from the player's own game"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+testing = []  # what the tests of the other crates share
+
+[dependencies]
+anyhow.workspace = true
+flate2.workspace = true
+rayon.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+num-bigint = "0.5.1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+memmap2.workspace = true
+
+[dev-dependencies]
+aes = "0.8"
+
+[[example]]
+name = "scan_labels"
+path = "../../examples/scan_labels.rs"
+
+[[example]]
+name = "resolve_hashes"
+path = "../../examples/resolve_hashes.rs"
