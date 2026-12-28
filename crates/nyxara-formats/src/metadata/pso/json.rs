@@ -1,15 +1,15 @@
 //! Game data as JSON, for looking things up and for other programs. It cannot be turned back; XML (`xml.rs`) is for changing.
 //!
 //! A record is an object with its class in `$type`, a list an array, a link that leads nowhere is null. Numbers are numbers, names
-//! and choices are words where these are known and `0x` with their hash where they are not. `{"$hex": …}` has bytes whose meaning
-//! is not known.
+//! and choices are words where these are known and `0x` with their hash where they are not. Flags are a list of those that are set: a
+//! word, or the number of the bit. `{"$hex": …}` has bytes whose meaning is not known.
 
-use super::record::Record;
-use super::tree::{Part, Walk, What};
-use super::value::Shape;
-use super::{Layout, Words};
-use crate::resource::{half, values};
-use anyhow::Result;
+use nyxara_core::error::Result;
+use nyxara_core::resource::{half, values};
+use nyxara_formats::metadata::pso::record::Record;
+use nyxara_formats::metadata::pso::tree::{Part, Slot, Walk, What};
+use nyxara_formats::metadata::pso::value::Shape;
+use nyxara_formats::metadata::pso::{kind, Form, Layout, Words};
 use serde_json::{json, Map, Value};
 
 /// A hash as the name it is of, or in digits.
@@ -40,10 +40,48 @@ impl Layout<'_> {
         }
     }
 
+    /// A value that XML has as bytes only. None if there is more to it than is known.
+    fn special(&self, slot: &Slot, bytes: &[u8], words: Words) -> Option<Value> {
+        let ordered = |bytes: &[u8]| -> u64 {
+            let add = |number: u64, byte: &u8| number << 8 | *byte as u64;
+            if self.form == Form::Older { bytes.iter().fold(0, add) } else { bytes.iter().rev().fold(0, add) }
+        };
+        let text = |link: u64, most: usize| -> Option<Value> {
+            if link & (1 << 56) - 1 == 0 { return Some(Value::Null); }
+            let there = self.resolve(link)?.1;
+            let there = &there[..there.len().min(most)];
+            let end = there.iter().position(|byte| *byte == 0).unwrap_or(there.len());
+            Some(String::from_utf8_lossy(&there[..end]).into())
+        };
+        match slot.kind {
+            kind::OWN_NAME => Some(match ordered(bytes) { 0 => Value::Null, hash => named(hash as u32, words).into() }),
+            kind::TEXT => text(self.link(slot.at).ok()?, usize::MAX),
+            kind::SHORT_TEXT if bytes[15] & 0x80 != 0 => {
+                let own = &bytes[..(bytes[15] as usize & 0x7F).min(15)];
+                Some(String::from_utf8_lossy(own).trim_end_matches('\0').into())
+            }
+            kind::SHORT_TEXT => text(self.link(slot.at).ok()?, ordered(&bytes[8..10]) as usize),
+            _ if kind::LONG_NAME.contains(&slot.kind) => Some(match ordered(bytes) { 0 => Value::Null, hash => format!("0x{hash:016X}").into() }),
+            _ => {
+                let width = 1 << kind::FLAGS.iter().position(|flags| *flags == slot.kind)?;
+                let choices = self.list_of(slot.choices);
+                let set = bytes.chunks_exact(width).enumerate().flat_map(|(place, bits)| {
+                    let bits = ordered(bits);
+                    (0..8 * width).filter(move |bit| bits >> bit & 1 == 1).map(move |bit| 8 * width * place + bit)
+                });
+                Some(set.map(|bit| choices.iter().find(|choice| choice.0 == bit as i64).and_then(|choice| words(choice.1)).map_or_else(|| Value::from(bit), Value::from)).collect())
+            }
+        }
+    }
+
     fn shown(&self, part: &Part, words: Words) -> Value {
         match &part.what {
             What::Nothing => Value::Null,
-            What::Value(slot) => self.plain(slot.shape, &self.slot(slot), slot.choices, words),
+            What::Value(slot) => {
+                let bytes = self.slot(slot);
+                let special = if matches!(slot.shape, Shape::Raw { .. }) && slot.kind != 0 { self.special(slot, &bytes, words) } else { None };
+                special.unwrap_or_else(|| self.plain(slot.shape, &bytes, slot.choices, words))
+            }
             What::List { items, .. } => items.iter().map(|item| self.shown(item, words)).collect(),
             What::Record { class, parts, .. } => self.object(*class, parts, words),
         }
@@ -60,7 +98,7 @@ impl Record<'_, '_> {
     /// Everything in the record and in what it leads to.
     pub fn json(&self, words: Words) -> Result<Value> {
         let at = self.bytes.as_ptr() as usize - self.layout.bytes.as_ptr() as usize;
-        let mut walk = Walk { layout: self.layout, left: 8 * self.layout.bytes.len() + 1024 };
+        let mut walk = Walk::of_every_list(self.layout);
         Ok(self.layout.object(self.class, &walk.record(self.class, at, 0)?, words))
     }
 }
@@ -70,7 +108,7 @@ impl Record<'_, '_> {
 /// there is no root.
 pub fn to_json(bytes: &[u8], first: usize, words: Words) -> Result<Option<Value>> {
     let Some(layout) = Layout::read(bytes, first)? else { return Ok(None) };
-    let Some((root, _)) = layout.tree()? else { return Ok(None) };
+    let Some((root, _)) = layout.tree_of(Walk::of_every_list(&layout))? else { return Ok(None) };
     let choices: Map<String, Value> = layout.choices.iter().map(|choices| {
         let list: Map<String, Value> = choices.list.iter().map(|(number, word)| (named(*word, words), (*number).into())).collect();
         (named(choices.name, words), list.into())

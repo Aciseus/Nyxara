@@ -1,9 +1,9 @@
 //! Plain values: how many bytes they have, and their text.
 
-use super::Words;
-use crate::resource::{half, to_half, values};
-use anyhow::{bail, ensure, Context, Result};
+use nyxara_core::error::{bail, ensure, Context, Result};
 use nyxara_core::hash::{joaat, joaat_exact};
+use nyxara_core::resource::{half, to_half, values};
+use nyxara_formats::metadata::pso::Words;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Shape {

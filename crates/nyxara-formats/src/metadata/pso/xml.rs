@@ -6,10 +6,10 @@
 //!
 //! The root has the number of its block in `block`, too. A name that is not known is its hash after `_0x`.
 
-use super::tree::{Part, What};
-use super::value::Shape;
-use super::{document, is_resource, Layout, Words};
-use anyhow::Result;
+use nyxara_core::error::Result;
+use nyxara_formats::metadata::pso::tree::{Part, What};
+use nyxara_formats::metadata::pso::value::Shape;
+use nyxara_formats::metadata::pso::{document, is_resource, Layout, Words};
 use std::fmt::Write;
 
 const NOTE: &str = "Values can be changed. An <Item> can be added to a list (count it in n) or taken out of it (delete=\"1\"). Links stay as they are.";

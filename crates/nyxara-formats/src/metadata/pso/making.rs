@@ -1,6 +1,6 @@
 //! Makes files of game data for tests: the same data in each of the three forms.
 
-use super::{newer, ITEM};
+use nyxara_formats::metadata::pso::{newer, ITEM};
 
 #[derive(Clone, Debug)]
 pub enum Put {
@@ -70,7 +70,7 @@ fn sections(mut out: Vec<u8>, more: Vec<(&[u8; 4], Vec<u8>)>) -> Vec<u8> {
         out.extend((inside.len() as u32 + 8).to_be_bytes());
         out.extend(inside);
     }
-    let mut file = super::grow::File { bytes: out, first: 0 };
+    let mut file = nyxara_formats::metadata::pso::grow::File { bytes: out, first: 0 };
     file.seal();
     file.bytes
 }

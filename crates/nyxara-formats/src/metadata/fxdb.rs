@@ -7,10 +7,10 @@
 //! Parameters are a table: how many things a shader can take and how many variables, then 24 bytes for each. A block of
 //! constants says where its variables are in the table. The names are hashes, but for samplers.
 
-use crate::pso::Words;
-use crate::resource::{value, values, Cursor};
-use anyhow::{ensure, Context, Result};
 use flate2::read::DeflateDecoder;
+use nyxara_core::error::{ensure, Context, Result};
+use nyxara_core::resource::{value, values, Cursor};
+use nyxara_formats::pso::Words;
 use rayon::prelude::*;
 use serde_json::{json, Value};
 use std::io::Read;
@@ -93,7 +93,7 @@ pub fn to_json(contents: &[u8], words: Words) -> Result<Value> {
     let shaders: Vec<Value> = packed.into_par_iter().map(|(stage, name, code)| {
         let read = || {
             let code = unpack(code)?;
-            Ok::<_, anyhow::Error>(json!({ "name": name, "stage": stage, "size": code.len(), "bindings": bindings(&code)? }))
+            Ok::<_, nyxara_core::error::Error>(json!({ "name": name, "stage": stage, "size": code.len(), "bindings": bindings(&code)? }))
         };
         read().with_context(|| format!("the shader {name}"))
     }).collect::<Result<_>>()?;
@@ -268,8 +268,8 @@ fn bindings(container: &[u8]) -> Result<Vec<Value>> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use flate2::{write::DeflateEncoder, Compression};
+    use nyxara_formats::metadata::fxdb::*;
     use std::io::Write;
 
     fn words(numbers: &[u32]) -> Vec<u8> {
@@ -332,7 +332,7 @@ mod tests {
         assert_eq!(json["shaders"][0]["bindings"], json!([{ "type": "CBV", "kind": "CBuffer", "space": 1, "lower": 2, "upper": 2 }]));
         assert_eq!((&json["shaders"][0]["name"], &json["shaders"][0]["stage"]), (&json!("VS_A"), &json!("VS")));
         for length in 0..file().len() - 5 {
-            assert!(to_json(&file()[..length], &crate::pso::no_words).is_err(), "{length}");
+            assert!(to_json(&file()[..length], &nyxara_formats::pso::no_words).is_err(), "{length}");
         }
     }
 
@@ -345,7 +345,7 @@ mod tests {
     #[test]
     #[ignore = "reads the game: NYXARA_GAME_DIR=<folder> cargo test --release -- --ignored"]
     fn the_effects_of_the_game() {
-        let Some((folder, ctx)) = crate::tests::game() else { return };
+        let Some((folder, ctx)) = nyxara_core::testing::game() else { return };
         let mut counts = Vec::new();
         for archive in ctx.all(&folder.join("shaders.rpf")).unwrap() {
             for entry in archive.entries.iter().filter(|entry| !archive.is_archive(entry)) {
@@ -353,7 +353,7 @@ mod tests {
                 if !is_fxdb(&contents) {
                     continue;
                 }
-                let json = to_json(&contents, &crate::pso::no_words).unwrap();
+                let json = to_json(&contents, &nyxara_formats::pso::no_words).unwrap();
                 let list = |of: &Value| of.as_array().map_or(0, Vec::len);
                 let inside = |name: &str| json["effects"].as_array().into_iter().flatten().map(|effect| list(&effect[name])).sum::<usize>();
                 counts.push([list(&json["effects"]), list(&json["shaders"]), inside("techniques"), inside("passes")]);

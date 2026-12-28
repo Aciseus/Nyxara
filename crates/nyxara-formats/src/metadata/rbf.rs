@@ -10,8 +10,8 @@
 //! without that, or with `str:`. What XML cannot show as text is in `<rbf-bytes>` as hexadecimal numbers, but the points of a
 //! `content="vec2v_array"` are in `<rbf-points>`, two numbers in a line.
 
-use crate::resource::{value, Cursor};
-use anyhow::{bail, ensure, Context, Result};
+use nyxara_core::error::{bail, ensure, Context, Result};
+use nyxara_core::resource::{value, Cursor};
 use roxmltree::Node;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
@@ -588,7 +588,7 @@ pub fn apply(xml: &str) -> Result<Vec<u8>> {
 
 #[cfg(test)]
 pub mod tests {
-    use super::*;
+    use nyxara_formats::metadata::rbf::*;
 
     fn element(name: &str, attributes: &[(&str, Value)], inside: Vec<Inside>) -> Element {
         Element { name: name.into(), attributes: attributes.iter().map(|(name, value)| (name.to_string(), value.clone())).collect(), inside }
@@ -731,7 +731,7 @@ pub mod tests {
     #[ignore = "reads the game: NYXARA_GAME_DIR=<folder> cargo test --release -- --ignored"]
     fn all_files_of_the_game() {
         use rayon::prelude::*;
-        let Some((folder, ctx)) = crate::tests::game() else { return };
+        let Some((folder, ctx)) = nyxara_core::testing::game() else { return };
         let mut count = 0;
         for archive in ctx.archives(&folder).unwrap() {
             // a file with parts would have to be read as a whole, and only those of this type are such files

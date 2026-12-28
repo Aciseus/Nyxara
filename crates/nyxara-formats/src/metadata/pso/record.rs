@@ -1,7 +1,7 @@
 //! A record of a class that is known, for reading some of its members without going through the whole file.
 
-use super::Layout;
-use crate::resource::{value, values, Value};
+use nyxara_core::resource::{value, values, Value};
+use nyxara_formats::metadata::pso::Layout;
 
 #[derive(Clone, Copy)]
 pub struct Record<'l, 'a> {

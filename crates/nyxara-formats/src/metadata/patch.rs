@@ -21,10 +21,10 @@
 //! `[2]`, `[last()]`, `[@name]`, `[@name='value']`, `[child]`, `[child='text']`, `[text()='text']`. Names in game data
 //! are hashes often, such as `_0x1234ABCD`. The name itself fits these too.
 
-use crate::back::read_text;
-use crate::{pso, rbf, texttable};
-use anyhow::{bail, ensure, Context, Result};
+use nyxara_core::error::{bail, ensure, Context, Result};
 use nyxara_core::hash::{joaat, joaat_exact};
+use nyxara_formats::back::read_text;
+use nyxara_formats::{pso, rbf, texttable};
 use roxmltree::{Document, Node};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -467,7 +467,7 @@ fn run(patches: &[Patch], name: &str, original: &[u8], first: u64, mut contents:
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_formats::metadata::patch::*;
     use serde_json::json;
 
     const LIST: &str = "<?xml version=\"1.0\"?>\n<!-- a list -->\n<root>\n  <List n=\"1\">\n    <Item type='A'><Name>one</Name></Item>\n  </List>\n  <Other k = \"v\">x</Other>\n  <None/>\n</root>\n";
@@ -547,7 +547,7 @@ mod tests {
 
     #[test]
     fn bytes_and_text() {
-        let folder = crate::tests::Folder::new();
+        let folder = nyxara_core::testing::Folder::new();
         let original = b"ABCD hello hello";
         let hash: String = Sha256::digest(original).iter().map(|byte| format!("{byte:02X}")).collect();
         let with = |said: Value, name: &str, contents: &[u8]| {
@@ -572,7 +572,7 @@ mod tests {
     /// Two mods add to the same list, in a file that is XML and in one that is not.
     #[test]
     fn mods_together() {
-        let folder = crate::tests::Folder::new();
+        let folder = nyxara_core::testing::Folder::new();
         let add = |name: &str| folder.file(&format!("{name}.patch.json"), json!({ "patches": [{ "xpath": "//List", "add": format!("<{name}/>") }] }).to_string().as_bytes());
         let [first, second] = ["First", "Second"].map(add);
         let xml = "\u{FEFF}<r><List n=\"5\"><Item/></List></r>";
@@ -590,8 +590,8 @@ mod tests {
     #[test]
     #[ignore = "reads the game: NYXARA_GAME_DIR=<folder> cargo test --release -- --ignored"]
     fn lists_of_the_game() {
-        let Some((game, ctx)) = crate::tests::game() else { return };
-        let folder = crate::tests::Folder::new();
+        let Some((game, ctx)) = nyxara_core::testing::game() else { return };
+        let folder = nyxara_core::testing::Folder::new();
         let read = |path: &str| {
             let (archive, entry) = ctx.open(&format!("{}/{path}", game.display())).unwrap();
             let entry = entry.unwrap();

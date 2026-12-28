@@ -24,8 +24,8 @@ pub use json::{named, to_json};
 pub use record::Record;
 pub use xml::{in_words, to_xml};
 
-use crate::resource::{value, Resource};
-use anyhow::{bail, ensure, Context, Result};
+use nyxara_core::error::{bail, ensure, Context, Result};
+use nyxara_core::resource::{value, Resource};
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -51,10 +51,40 @@ mod kind {
     pub const LONG_LIST: u8 = 92;
     /// A list of pairs, after 8 bytes of its own.
     pub const MAP: u8 = 113;
+
+    // the rest is shown as bytes in XML, and read only for JSON (`json.rs`)
+    /// Room for a fixed number of items, then how many of them there are.
+    pub const PARTLY: u8 = 83;
+    /// A link to items, then their number in 32 bits.
+    pub const BIG_LIST: u8 = 86;
+    /// The long hash of a name.
+    pub const LONG_NAME: [u8; 2] = [8, 79];
+    /// The hash of a name in a list of names of its own.
+    pub const OWN_NAME: u8 = 77;
+    /// A link to a text that ends with 0.
+    pub const TEXT: u8 = 66;
+    /// A text of up to 15 bytes in place, with its length in the last one, or a link to a longer one and its length.
+    pub const SHORT_TEXT: u8 = 68;
+    /// Bits in numbers of 1, 2, 4 and 8 bytes: each is a choice that can be made beside the others.
+    pub const FLAGS: [u8; 4] = [99, 100, 101, 104];
 }
 
 /// The name of the members that say what a list's items are.
 const ITEM: u32 = 0x100;
+
+/// How many bytes a value takes that only JSON has a form for; `bits` is how many flags there are, 0 for 256.
+fn special(kind: u8, bits: u16) -> Option<usize> {
+    match kind {
+        kind::OWN_NAME => Some(4),
+        kind::TEXT => Some(8),
+        kind::SHORT_TEXT => Some(16),
+        _ if kind::LONG_NAME.contains(&kind) => Some(8),
+        _ => kind::FLAGS.iter().position(|flags| *flags == kind).map(|power| {
+            let bits = if bits == 0 { 256 } else { bits as usize };
+            bits.div_ceil(8 << power) << power
+        }),
+    }
+}
 
 #[derive(Clone, Copy)]
 struct Member {

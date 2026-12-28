@@ -1,9 +1,9 @@
 //! Documents: XML that the game's tools kept as such, as lists of elements and attributes. Its record starts with five
 //! lists: attributes at 0, texts at 0x10 (not read), vectors at 0x20, 64-bit numbers at 0x30 and elements at 0x40.
 
-use super::xml::{escaped, tag};
-use super::{Layout, Words};
-use crate::resource::value;
+use nyxara_core::resource::value;
+use nyxara_formats::metadata::pso::xml::{escaped, tag};
+use nyxara_formats::metadata::pso::{Layout, Words};
 use std::fmt::Write;
 
 /// The class of the record.

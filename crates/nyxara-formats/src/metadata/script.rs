@@ -12,8 +12,8 @@
 //! The game itself is called through "natives", functions that the scripts know by their address in the game's program.
 //! Their names are not in the game: a table that others have made can be named in NYXARA_NATIVES.
 
-use crate::resource::{Resource, Value};
-use anyhow::{ensure, Context, Result};
+use nyxara_core::error::{ensure, Context, Result};
+use nyxara_core::resource::{Resource, Value};
 use serde_json::Value as Json;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
@@ -143,7 +143,7 @@ pub struct Script<'a> {
 
 /// Whether this is a script.
 pub fn is_program(bytes: &[u8]) -> bool {
-    crate::resource::value(bytes, 0x1C) == Some(MARK)
+    nyxara_core::resource::value(bytes, 0x1C) == Some(MARK)
 }
 
 impl<'a> Script<'a> {
@@ -481,7 +481,7 @@ impl Natives {
         match &table["natives"] {
             Json::Array(list) => Ok(Natives(list.iter().filter_map(|about| native(about["name"].as_str()?, about)).collect())),
             Json::Object(list) => Ok(Natives(list.iter().filter_map(|(name, about)| native(name, about)).collect())),
-            _ => anyhow::bail!("the table has no `natives`"),
+            _ => nyxara_core::error::bail!("the table has no `natives`"),
         }
     }
 
@@ -506,8 +506,8 @@ impl Natives {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::resource::making::Put;
+    use nyxara_core::resource::making::Put;
+    use nyxara_formats::metadata::script::*;
 
     /// A script with these instructions and this data, hidden or not.
     fn script(instructions: &[(usize, &[u8])], data: &[i32], hidden: bool) -> Vec<u8> {
@@ -598,7 +598,7 @@ mod tests {
     #[test]
     #[ignore = "reads the game: NYXARA_GAME_DIR=... cargo test --release -- --ignored"]
     fn real_scripts_read() {
-        let Some((folder, ctx)) = crate::tests::game() else { return };
+        let Some((folder, ctx)) = nyxara_core::testing::game() else { return };
         let mut count = 0;
         for archive in ctx.archives(&folder).unwrap() {
             for entry in archive.entries.iter().filter(|entry| entry.kind == Some(89)) {

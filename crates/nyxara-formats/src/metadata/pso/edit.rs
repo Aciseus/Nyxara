@@ -1,12 +1,12 @@
 //! XML back into the file it was made from. The file keeps everything the XML does not show; elements are matched by
 //! their place, so the XML must have those of the file, except for items added to lists or marked `delete="1"`.
 
-use super::grow::File;
-use super::tree::{Array, Part, What};
-use super::xml::tag;
-use super::{no_words, Layout};
-use anyhow::{bail, ensure, Context, Result};
+use nyxara_core::error::{bail, ensure, Context, Result};
 use nyxara_core::hash::{joaat, joaat_exact};
+use nyxara_formats::metadata::pso::grow::File;
+use nyxara_formats::metadata::pso::tree::{Array, Part, What};
+use nyxara_formats::metadata::pso::xml::tag;
+use nyxara_formats::metadata::pso::{no_words, Layout};
 use roxmltree::{Document, Node, NodeId};
 use std::collections::HashSet;
 

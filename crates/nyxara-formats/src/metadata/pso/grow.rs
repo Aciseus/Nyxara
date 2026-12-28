@@ -1,10 +1,10 @@
 //! Making lists longer. Nothing says how much room a list has in its block, so the block gets a longer copy of the list
 //! at its end, and the list's link is led there. Links count from the start of a block: none of the others changes.
 
-use super::tree::Array;
-use super::{Form, Layout};
-use crate::resource::value;
-use anyhow::{bail, ensure, Context, Result};
+use nyxara_core::error::{bail, ensure, Context, Result};
+use nyxara_core::resource::value;
+use nyxara_formats::metadata::pso::tree::Array;
+use nyxara_formats::metadata::pso::{Form, Layout};
 
 /// The contents of a file that is being changed.
 #[derive(Clone)]
@@ -126,7 +126,7 @@ impl File {
 
     /// Writes the length and the checksum of a `PSIN` file into it, as the game compares them.
     pub fn seal(&mut self) {
-        let Some(section) = super::sections(&self.bytes).remove(b"CHKS").filter(|section| section.len() >= 16) else { return };
+        let Some(section) = nyxara_formats::metadata::pso::sections(&self.bytes).remove(b"CHKS").filter(|section| section.len() >= 16) else { return };
         let (length_at, sum_at) = (section.start + 8, section.start + 12);
         self.bytes[length_at..sum_at + 4].fill(0);
         let sum = checksum(&self.bytes);

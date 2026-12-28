@@ -1,8 +1,8 @@
 //! The values of a file as a tree, from the root on: what the XML has as elements.
 
-use super::value::Shape;
-use super::{kind, Form, Layout, Member, ITEM};
-use anyhow::{ensure, Context, Result};
+use nyxara_core::error::{ensure, Context, Result};
+use nyxara_formats::metadata::pso::value::Shape;
+use nyxara_formats::metadata::pso::{kind, special, Form, Layout, Member, ITEM};
 
 pub struct Part {
     /// The member's name; None for an item of a list.
@@ -24,6 +24,8 @@ pub struct Slot {
     pub shape: Shape,
     /// The list of its choices, if it is one.
     pub choices: u32,
+    /// The member's kind, which says more than the shape if that is `Raw`.
+    pub kind: u8,
 }
 
 /// Where a list is kept. A list of fixed length has no such: it is part of its record.
@@ -48,6 +50,7 @@ impl Array {
             kind::LIST => Some((0, 8, 2)),
             kind::LONG_LIST => Some((8, 0, 4)),
             kind::MAP => Some((8, 16, 2)),
+            kind::BIG_LIST => Some((0, 8, 4)),
             _ => None,
         }
     }
@@ -67,9 +70,11 @@ impl Part {
 impl Layout<'_> {
     /// The tree and the number of the root's block; None if the file has no root.
     pub(super) fn tree(&self) -> Result<Option<(Part, usize)>> {
+        self.tree_of(Walk::new(self))
+    }
+
+    pub(super) fn tree_of(&self, mut walk: Walk) -> Result<Option<(Part, usize)>> {
         let Some(root) = &self.root else { return Ok(None) };
-        // In a sound file every value has bytes of its own. Lists that share theirs could make a tree of any size.
-        let mut walk = Walk { layout: self, left: 8 * self.bytes.len() + 1024 };
         let parts = walk.record(root.class, root.at, 0)?;
         Ok(Some((Part { name: Some(root.class), what: What::Record { class: root.class, linked: true, parts } }, root.block)))
     }
@@ -87,10 +92,29 @@ impl Layout<'_> {
 
 pub(super) struct Walk<'l, 'a> {
     pub layout: &'l Layout<'a>,
-    pub left: usize,
+    left: usize,
+    /// Also goes through the lists that XML cannot change item by item.
+    every: bool,
 }
 
-impl Walk<'_, '_> {
+impl<'l, 'a> Walk<'l, 'a> {
+    pub fn new(layout: &'l Layout<'a>) -> Self {
+        // In a sound file every value has bytes of its own. Lists that share theirs could make a tree of any size.
+        Walk { layout, left: 8 * layout.bytes.len() + 1024, every: false }
+    }
+
+    pub fn of_every_list(layout: &'l Layout<'a>) -> Self {
+        Walk { every: true, ..Walk::new(layout) }
+    }
+
+    fn width(&self, item: &Member) -> Option<usize> {
+        let more = || match item.kind {
+            kind::BIG_LIST => Some(16),
+            _ => special(item.kind, item.item),
+        };
+        self.layout.width(item).or_else(|| if self.every { more() } else { None })
+    }
+
     fn spend(&mut self, amount: usize) -> Result<()> {
         self.left = self.left.checked_sub(amount).context("the lists of this file hold more than the file does")?;
         Ok(())
@@ -105,13 +129,13 @@ impl Walk<'_, '_> {
     }
 
     fn raw(&mut self, at: usize, bytes: usize) -> Result<What> {
-        self.slot(at, Shape::Raw { bytes }, 0)
+        self.slot(at, Shape::Raw { bytes }, 0, 0)
     }
 
-    fn slot(&mut self, at: usize, shape: Shape, choices: u32) -> Result<What> {
+    fn slot(&mut self, at: usize, shape: Shape, choices: u32, kind: u8) -> Result<What> {
         ensure!(at + shape.bytes() <= self.layout.bytes.len(), "the file ends in the middle of a value");
         self.spend(shape.bytes())?;
-        Ok(What::Value(Slot { at, shape, choices }))
+        Ok(What::Value(Slot { at, shape, choices, kind }))
     }
 
     /// What `member` has at `at`, `members` being those of its class.
@@ -119,7 +143,7 @@ impl Walk<'_, '_> {
         self.spend(1)?;
         let layout = self.layout;
         if let Some(shape) = Shape::of(member.kind) {
-            return self.slot(at, shape, member.detail);
+            return self.slot(at, shape, member.detail, member.kind);
         }
         match member.kind {
             kind::RECORD if layout.class(member.detail).is_some() => Ok(What::Record { class: member.detail, linked: false, parts: self.record(member.detail, at, depth)? }),
@@ -129,7 +153,15 @@ impl Walk<'_, '_> {
                 Some(_) => self.raw(at, 8),
             },
             kind::FIXED | kind::LIST | kind::LONG_LIST | kind::MAP => self.list(member, members, at, depth),
-            _ => self.raw(at, member.room.min(layout.bytes.len().saturating_sub(at))),
+            kind::PARTLY | kind::BIG_LIST if self.every => self.list(member, members, at, depth),
+            _ => {
+                let room = member.room.min(layout.bytes.len().saturating_sub(at));
+                let own = special(member.kind, member.item).filter(|bytes| self.every && *bytes <= room);
+                match own {
+                    Some(bytes) => self.slot(at, Shape::Raw { bytes }, member.detail, member.kind),
+                    None => self.raw(at, room),
+                }
+            }
         }
     }
 
@@ -137,6 +169,10 @@ impl Walk<'_, '_> {
         let layout = self.layout;
         let mut item = members.get(member.item as usize).filter(|item| item.name == ITEM).copied();
         let (count, start, link) = match Array::head(member.kind) {
+            None if member.kind == kind::PARTLY => {
+                let room = member.detail as usize * item.as_ref().and_then(|item| self.width(item)).unwrap_or(0);
+                ((layout.number(at + room, 4)? as usize).min(member.detail as usize), Some(at), None)
+            }
             None => (member.detail as usize, Some(at), None),
             Some((link, number, width)) => {
                 let link = layout.link(at + link)?;
@@ -148,7 +184,7 @@ impl Walk<'_, '_> {
                 (layout.number(at + number, width)? as usize, target.map(|target| target.at), Some(link))
             }
         };
-        let width = item.as_ref().and_then(|item| layout.width(item));
+        let width = item.as_ref().and_then(|item| self.width(item));
         let array = link.map(|link| Array { at, kind: member.kind, link, count, width: width.unwrap_or(0), links: item.is_some_and(|item| item.kind == kind::LINK) });
         if count == 0 {
             return Ok(What::List { items: Vec::new(), array });

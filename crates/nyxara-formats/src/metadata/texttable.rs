@@ -10,9 +10,9 @@
 //!   for an empty one. The bits above these give the group. If that is full, the next one with room is taken.
 //! - `ROOT`: the number of groups, and of labels.
 
-use crate::resource::Resource;
-use anyhow::{ensure, Context, Result};
+use nyxara_core::error::{ensure, Context, Result};
 use nyxara_core::hash::joaat;
+use nyxara_core::resource::Resource;
 use std::collections::{BTreeMap, HashMap};
 
 const TEXTS: u32 = 0x10;
@@ -105,7 +105,7 @@ impl<'a> Table<'a> {
         let (Some(values), Some(map), false) = (found.get(&VALUES), found.get(&LABELS), texts.is_empty()) else { return Ok(None) };
         let (values, map) = (*values, *map);
         // the marks of a group are never like the place of a label
-        let labels = crate::resource::values::<[u64; 2]>(map.of(contents)).filter_map(|[label, leads]| {
+        let labels = nyxara_core::resource::values::<[u64; 2]>(map.of(contents)).filter_map(|[label, leads]| {
             let number = (leads >> 24) as usize;
             let fits = label <= u32::MAX as u64 && leads & 0xFF_FFFF == TO_VALUE && number < values.length / 16;
             fits.then_some((label as u32, values.at + 16 * number + 8))
@@ -251,7 +251,7 @@ pub fn from_json(json: &[u8]) -> Result<Vec<(u32, String)>> {
         let hash = digits.and_then(|digits| u32::from_str_radix(digits, 16).ok()).unwrap_or_else(|| joaat(&label));
         match text {
             serde_json::Value::String(text) => Ok((hash, text)),
-            other => anyhow::bail!("what {label} has is no text: {other}"),
+            other => nyxara_core::error::bail!("what {label} has is no text: {other}"),
         }
     }).collect()
 }
@@ -259,8 +259,8 @@ pub fn from_json(json: &[u8]) -> Result<Vec<(u32, String)>> {
 /// Tables for tests.
 #[cfg(any(test, feature = "testing"))]
 pub mod making {
-    use super::*;
-    use crate::resource::making::Put;
+    use nyxara_core::resource::making::Put;
+    use nyxara_formats::metadata::texttable::*;
 
     pub const CASH: u32 = 0x7C40_7083;
 
@@ -299,10 +299,10 @@ pub mod making {
 
 #[cfg(test)]
 mod tests {
-    use super::making::{made, table, CASH};
-    use super::*;
-    use crate::resource::values;
-    use crate::resource::making::Put;
+    use nyxara_core::resource::making::Put;
+    use nyxara_core::resource::values;
+    use nyxara_formats::metadata::texttable::*;
+    use nyxara_formats::metadata::texttable::making::{made, table, CASH};
 
     fn texts(contents: &[u8]) -> Vec<(u32, String)> {
         entries(contents).unwrap().unwrap()
@@ -398,7 +398,7 @@ mod tests {
     #[ignore = "reads the game: NYXARA_GAME_DIR=<folder> cargo test --release -- --ignored"]
     fn all_tables_of_the_game() {
         use rayon::prelude::*;
-        let Some((folder, ctx)) = crate::tests::game() else { return };
+        let Some((folder, ctx)) = nyxara_core::testing::game() else { return };
         let archives = ctx.archives(&folder).unwrap();
         // tables have a type of their own, or none
         let possible = |entry: &&nyxara_core::rpf::Entry| entry.size < 64 << 20 && ctx.ending(entry).is_none_or(|ending| ending.ends_with("ldbmt"));

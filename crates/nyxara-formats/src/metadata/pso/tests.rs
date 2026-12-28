@@ -1,6 +1,6 @@
-use super::making::{item, Making, Put, Put::*};
-use super::*;
 use nyxara_core::hash::joaat;
+use nyxara_formats::metadata::pso::*;
+use nyxara_formats::metadata::pso::making::{item, Making, Put, Put::*};
 use std::sync::Mutex;
 
 const PAIR: u32 = 0xA001;
@@ -231,6 +231,28 @@ fn json_for_other_programs() {
 }
 
 #[test]
+fn texts_flags_and_long_names_in_json() {
+    let members = [
+        (joaat("text"), 0, kind::TEXT, 0, 0), (joaat("short"), 8, kind::SHORT_TEXT, 0, 0), (joaat("long"), 24, kind::SHORT_TEXT, 0, 0), (joaat("model"), 40, 8, 0, 0),
+        (joaat("own"), 48, kind::OWN_NAME, 0, 0), (joaat("flags"), 52, 101, 40, COLOURS), (joaat("names"), 64, kind::LIST, 8, 0), (joaat("some"), 80, kind::PARTLY, 9, 3),
+        item(kind::OWN_NAME, 0), item(21, 0),
+    ];
+    let mut short = b"abc".to_vec();
+    short.resize(15, 0);
+    short.push(0x83);
+    let top = [Link(2, 0), Raw(short), Link(2, 4), Short(5), Short(6), Word(0), Raw(0x1122_3344_5566_7788u64.to_le_bytes().to_vec()), Word(joaat("red")), Word(0b110), Word(0b10), Word(0),
+        Link(3, 0), Short(2), Short(2), Word(0), Word(5), Word(6), Word(7), Word(2)];
+    let data = Making::default().class(TOP, 96, &members).choices(COLOURS, &[(1, joaat("red")), (33, joaat("blue"))]).block(TOP, &top).block(0x10, &[Raw(b"yes\0hello, more\0".to_vec())]).block(0x4D, &[Word(joaat("blue")), Word(0)]);
+    let look = |hash: u32| ["text", "short", "long", "model", "own", "flags", "names", "some", "red", "blue"].into_iter().find(|word| joaat(word) == hash).map(str::to_string);
+    let (file, first) = data.resource(1);
+    for (file, first) in [(data.file(1), 0), (file, first as usize)] {
+        let made = to_json(&file, first, &look).unwrap().unwrap()["root"].clone();
+        let wanted = serde_json::json!({ "$type": "0x0000B002", "text": "yes", "short": "abc", "long": "hello", "model": "0x1122334455667788", "own": "red", "flags": ["red", 2, "blue"], "names": ["blue", null], "some": [5, 6] });
+        assert_eq!(made, wanted);
+    }
+}
+
+#[test]
 fn plain_values() {
     use value::Shape;
     let known = |hash| words(hash);
@@ -316,7 +338,7 @@ fn a_document() {
 #[ignore = "reads the game: NYXARA_GAME_DIR=<folder> cargo test --release -- --ignored"]
 fn all_data_of_the_game() {
     use rayon::prelude::*;
-    let Some((folder, ctx)) = crate::tests::game() else { return };
+    let Some((folder, ctx)) = nyxara_core::testing::game() else { return };
     let step: usize = std::env::var("NYXARA_STEP").ok().and_then(|step| step.parse().ok()).unwrap_or(50);
     let counts = Mutex::new([0usize; 4]);
     let archives = ctx.archives(&folder).unwrap();
@@ -326,7 +348,7 @@ fn all_data_of_the_game() {
     files.into_par_iter().with_max_len(8).for_each(|(archive, entry)| {
         let about = format!("{}/{}", archive.label, ctx.name(entry));
         let bytes = archive.read(&ctx.exe, entry).unwrap();
-        let table = is_resource(&bytes) && crate::texttable::entries(&bytes).is_ok_and(|texts| texts.is_some());
+        let table = is_resource(&bytes) && nyxara_formats::texttable::entries(&bytes).is_ok_and(|texts| texts.is_some());
         if table || !(bytes.starts_with(b"PSIN") || is_resource(&bytes)) {
             return;
         }
