@@ -8,3 +8,6 @@ pub mod mapedit;
 pub mod navmesh;
 pub mod places;
 pub mod shapes;
+pub mod sizes;
+pub mod survey;
+pub mod weather;

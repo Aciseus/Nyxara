@@ -12,10 +12,10 @@
 //! its place at +0x38, joaat of the model's name at +0x44, its scale across and up at +0x54 and +0x58, how far it is
 //! drawn at +0x60.
 
-use crate::places::{entity, ENTITY};
-use crate::pso::{self, Layout};
-use anyhow::{bail, ensure, Context, Result};
+use nyxara_core::error::{bail, ensure, Context, Result};
 use nyxara_core::hash;
+use nyxara_formats::places::{entity, ENTITY};
+use nyxara_formats::pso::{self, Layout};
 
 /// One thing of a map file, in the order of its records.
 #[derive(Clone, Debug, PartialEq)]
@@ -215,14 +215,14 @@ pub fn heading(deg: f32) -> [f32; 4] {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_formats::world::mapedit::*;
 
     /// With NYXARA_GAME_DIR: in a map file of the city, a thing moved, one copied and one taken out come back as the XML
     /// of a file that writes, and the written file places them so.
     #[test]
     #[ignore = "reads the package: NYXARA_GAME_DIR=... cargo test --release -- --ignored --nocapture"]
     fn things_of_a_map_file_change() {
-        let Some((dir, ctx)) = crate::tests::game() else { return };
+        let Some((dir, ctx)) = nyxara_core::testing::game() else { return };
         let (a, _) = ctx.open(&dir.join("levels.rpf/levels/americas/map/environment/island_01/city/downtown_north/dn_metadata.rpf").to_string_lossy()).unwrap();
         let mut tried = 0;
         for e in a.entries.iter().filter(|e| ctx.name(e).ends_with(".zmap")) {

@@ -10,9 +10,9 @@
 //! would start if it had all cells from the first one of the map on. Then come the highest places of all rows and, in the form in
 //! use, the lowest ones, a byte each: from 0, the bottom of the box, to 255, its top.
 
-use crate::picture::png_file;
-use crate::resource::{value, Resource};
-use anyhow::{bail, ensure, Context, Result};
+use nyxara_core::error::{bail, ensure, Context, Result};
+use nyxara_core::resource::{value, Resource};
+use nyxara_formats::picture::png_file;
 use png::{BitDepth, ColorType};
 
 const HEAD: usize = 0x2C;
@@ -238,8 +238,8 @@ pub fn picture(bytes: &[u8]) -> Result<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::resource::making::{floats, shorts, Put};
+    use nyxara_core::resource::making::{floats, shorts, Put};
+    use nyxara_formats::world::heightmap::*;
 
     /// A square whose south-western corner is at `low`: 2 cells across and 3 up, and one cell of them is not known.
     fn square(low: [f32; 2]) -> Vec<u8> {

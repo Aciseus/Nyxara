@@ -1,10 +1,10 @@
 //! What is invisible in the game's world, made visible: collision shapes and the ways people walk, as plain shapes.
 //! `bound.rs` and `navmesh.rs` read them.
 
-use crate::bound::Mesh;
-use crate::model::{self, Drawable, Geometry};
-use crate::navmesh::{Navmesh, ROAD};
-use anyhow::{ensure, Result};
+use nyxara_core::error::{ensure, Result};
+use nyxara_formats::bound::Mesh;
+use nyxara_formats::model::{self, Drawable, Geometry};
+use nyxara_formats::navmesh::{Navmesh, ROAD};
 
 /// Triangles of one colour.
 pub struct Part {
@@ -84,12 +84,12 @@ pub fn glb(name: &str, parts: Vec<Part>) -> Result<Vec<u8>> {
     };
     let drawables: Vec<Drawable> = parts.into_iter().filter(|part| !part.indices.is_empty()).map(drawable).collect();
     ensure!(!drawables.is_empty(), "there is no shape in this file");
-    model::glb(name, &drawables, &mut |colour| crate::picture::png_file(1, 1, png::ColorType::Rgba, &(colour as u32).to_le_bytes()).ok())
+    model::glb(name, &drawables, &mut |colour| nyxara_formats::picture::png_file(1, 1, png::ColorType::Rgba, &(colour as u32).to_le_bytes()).ok())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_formats::world::shapes::*;
 
     #[test]
     fn squares_of_the_map() {

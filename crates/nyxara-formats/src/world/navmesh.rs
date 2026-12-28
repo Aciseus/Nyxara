@@ -5,8 +5,8 @@
 //! (+0x98: 44 bytes each; its u32 at +4 has the first of its corner numbers, and in the lowest four bits how many, and its
 //! u32 at +0x18 says what it is). Which square it is, u32 +0xC8 says.
 
-use crate::resource::{value, values, Resource};
-use anyhow::{ensure, Context, Result};
+use nyxara_core::error::{ensure, Context, Result};
+use nyxara_core::resource::{value, values, Resource};
 use std::collections::BTreeMap;
 
 /// The bit of polygons that are road.
@@ -68,8 +68,8 @@ pub fn read(bytes: &[u8], first: usize) -> Result<Navmesh> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::resource::making::{floats, shorts, Put};
+    use nyxara_core::resource::making::{floats, shorts, Put};
+    use nyxara_formats::world::navmesh::*;
 
     #[test]
     fn a_triangle_reads() {
@@ -105,7 +105,7 @@ mod tests {
     #[test]
     #[ignore = "reads the game: NYXARA_GAME_DIR=... cargo test --release -- --ignored"]
     fn real_squares_read() {
-        let Some((folder, ctx)) = crate::tests::game() else { return };
+        let Some((folder, ctx)) = nyxara_core::testing::game() else { return };
         let archive = ctx.open_archive(&folder.join("navmeshes.rpf/levels/americas/navmeshes/navmeshes4.rpf").to_string_lossy()).unwrap();
         for entry in archive.entries.iter().filter(|entry| entry.kind == Some(79)) {
             let bytes = archive.read(&ctx.exe, entry).unwrap();

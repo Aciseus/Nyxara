@@ -17,15 +17,15 @@
 //! - `grass.idx`, `grass.bin`: grass, see src/ground.rs. `roads.bin`: 32 bytes a stretch of road.
 //! - `tiles.json`: navigation meshes by their number, and the collision files of every terrain tile.
 
-use crate::{ground, pso::Layout};
-use crate::Ctx;
-use anyhow::{ensure, Context, Result};
+use nyxara_core::Ctx;
+use nyxara_core::error::{ensure, Context, Result};
+use nyxara_core::{hash, rpf::{Archive, Entry}};
+use nyxara_formats::{ground, pso::Layout};
 use rayon::prelude::*;
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use nyxara_core::{hash, rpf::{Archive, Entry}};
 
 const MAP: u32 = 0xD359_3FA6;
 pub const ENTITY: u32 = 0xCE50_1483;
@@ -291,7 +291,7 @@ pub fn build(ctx: &Ctx, game: &Path, out: &Path) -> Result<()> {
     let done = AtomicUsize::new(0);
     let names: Vec<Vec<u32>> = groups.par_iter().map(|j| {
         step(&done, groups.len(), "groups");
-        j.a.read(&ctx.exe, j.e).map(|d| crate::model::member_names(&d, j.e.first as usize)).unwrap_or_default()
+        j.a.read(&ctx.exe, j.e).map(|d| nyxara_formats::model::member_names(&d, j.e.first as usize)).unwrap_or_default()
     }).collect();
     let held: Vec<(usize, u32)> = names.iter().enumerate().flat_map(|(g, n)| n.iter().map(move |h| (g, *h))).collect();
     for (i, (_, h)) in held.iter().enumerate() {
@@ -488,7 +488,7 @@ pub fn build(ctx: &Ctx, game: &Path, out: &Path) -> Result<()> {
     for j in of("bn") {
         let tile = j.a.label.rsplit('/').next().unwrap_or("").trim_end_matches(".rpf").to_string();
         let name = ctx.name(j.e);
-        if crate::shapes::tile_box(&tile).is_some() && !name.contains("hi@") {
+        if nyxara_formats::shapes::tile_box(&tile).is_some() && !name.contains("hi@") {
             solid.entry(tile).or_default().push(format!("{}/{name}", j.a.label));
         }
     }
@@ -507,7 +507,7 @@ fn lights(d: &[u8], virt: u64) -> Vec<[u8; 20]> {
     if !d.windows(4).step_by(4).take(d.len().min(1 << 16) / 4).any(|w| w == 0xB019_9551u32.to_le_bytes()) {
         return Vec::new();
     }
-    let Ok(list) = crate::lights::read(d, virt as usize) else { return Vec::new() };
+    let Ok(list) = nyxara_formats::lights::read(d, virt as usize) else { return Vec::new() };
     list.iter().map(|l| {
         let mut b = [0u8; 20];
         l.place.iter().enumerate().for_each(|(k, v)| b[4 * k..4 * k + 4].copy_from_slice(&v.to_le_bytes()));
@@ -519,8 +519,8 @@ fn lights(d: &[u8], virt: u64) -> Vec<[u8; 20]> {
 
 #[cfg(test)]
 pub mod tests {
-    use super::*;
-    use crate::pso::making::{Making, Put};
+    use nyxara_formats::pso::making::{Making, Put};
+    use nyxara_formats::world::places::*;
 
     /// A map file with the given entities: position, rotation, archetype and level.
     pub fn map_file(list: &[([f32; 3], [f32; 4], u32, u8, f32, f32)]) -> (Vec<u8>, u64) {
@@ -637,7 +637,7 @@ pub mod tests {
             (0x100 + i as u32, 0u8, 24_000, 36_000, pcm)
         }).collect();
         if let Some(b) = std::env::var_os("NYXARA_OPUS").and_then(|f| std::fs::read(f).ok()) {
-            let crate::opus::Opus { packets, samples } = crate::opus::Opus::read(&b).unwrap();
+            let nyxara_formats::opus::Opus { packets, samples } = nyxara_formats::opus::Opus::read(&b).unwrap();
             let (mut all, mut page) = (Vec::new(), Vec::new());
             for k in packets {
                 if page.len() + k.len() + 2 > 0x800 {
@@ -683,7 +683,6 @@ pub mod tests {
     #[test]
     #[ignore = "writes files: NYXARA_CITY=<folder> cargo test -- --ignored a_city_to_try_with"]
     fn a_city_to_try_with() {
-        use nyxara_core::table::{NAME, PLACE, RESOURCE_PLACE, SHORT_HASH};
         let dir = std::path::PathBuf::from(std::env::var_os("NYXARA_CITY").unwrap());
         let still = [0.0f32, 0.0, 0.0, 1.0];
         let name = |n: &str| hash::joaat(n);
@@ -708,53 +707,7 @@ pub mod tests {
         type File = (&'static str, Option<u8>, Vec<u8>, u64);
         let res = |n: &'static str, ty: u8, (bytes, virt): (Vec<u8>, u64)| -> File { (n, Some(ty), bytes, virt) };
         let file = |n: &'static str, bytes: Vec<u8>| -> File { (n, None, bytes, 0) };
-        // an archive in the clear: its table, then the files as they are
-        let make = |path: &str, mut files: Vec<File>| {
-            files.sort_by_key(|f| hash::name64(f.0));
-            let n = files.len();
-            let cols = [(PLACE, 24usize), (NAME, 8), (RESOURCE_PLACE, 20), (SHORT_HASH, 4)];
-            let (index, data) = (0x40 + 96, (0x40 + 96 + 4 * n).next_multiple_of(8));
-            let size = (data + 56 * n).next_multiple_of(16);
-            let mut t = vec![0u8; size];
-            t[..4].copy_from_slice(b"9FPR");
-            t[4..8].copy_from_slice(&(size as u32).to_le_bytes());
-            t[8..12].copy_from_slice(&(size as u32).to_le_bytes());
-            (t[0x19], t[0x20], t[0x24], t[0x2C], t[0x2D]) = (b'z', 4, n as u8, 1, 0x0F);
-            let (mut off, mut body, mut at) = (0usize, Vec::new(), Vec::new());
-            for (j, (h, w)) in cols.iter().enumerate() {
-                let o = 0x40 + 24 * j;
-                t[o..o + 8].copy_from_slice(&h.to_le_bytes());
-                t[o + 8..o + 12].copy_from_slice(&(n as u32).to_le_bytes());
-                t[o + 12..o + 16].copy_from_slice(&(off as u32).to_le_bytes());
-                t[o + 16] = *w as u8;
-                at.push(data + off);
-                off += w * n;
-            }
-            for (i, (name, ty, bytes, virt)) in files.iter().enumerate() {
-                let place = (size + body.len()) as u64;
-                body.extend(bytes);
-                body.resize(body.len().next_multiple_of(16), 0);
-                let stored = (size + body.len()) as u64 - place;
-                let r = *virt > 0;
-                t[index + 4 * i..index + 4 * i + 4].copy_from_slice(&[if r { 0xFF } else { i as u8 }, i as u8, if r { i as u8 } else { 0xFF }, i as u8]);
-                let mut put = |o: usize, b: &[u8]| t[o..o + b.len()].copy_from_slice(b);
-                put(at[1] + 8 * i, &hash::name64(name).to_le_bytes());
-                put(at[3] + 4 * i, &hash::joaat(name).to_le_bytes());
-                if r {
-                    let o = at[2] + 20 * i;
-                    [*virt as u32, (stored - virt) as u32, (stored >> 4) as u32, (place >> 4) as u32].iter().enumerate().for_each(|(k, v)| put(o + 4 * k, &v.to_le_bytes()));
-                    put(o + 16, &[ty.unwrap()]);
-                } else {
-                    let o = at[0] + 24 * i;
-                    put(o, &(place >> 4).to_le_bytes());
-                    put(o + 5, &[0xFF]);
-                    put(o + 8, &(stored >> 4).to_le_bytes());
-                    put(o + 16, &(bytes.len() as u64).to_le_bytes());
-                }
-            }
-            t.extend(body);
-            std::fs::write(dir.join(path), t).unwrap();
-        };
+        let make = |path: &str, files: Vec<File>| std::fs::write(dir.join(path), nyxara_core::testing::plain_archive(files)).unwrap();
         let mut files = vec![
             res("ss_tower_01", 2, shape(&tower, 2, 10.0)), res("ss_tower_01_lod", 2, shape(&[([0.0; 3], [26.0, 26.0, 110.0])], 1, 10.0)),
             res("ss_house_01", 2, shape(&[([0.0; 3], [26.0, 18.0, 8.0]), ([4.0, 0.0, 8.0], [14.0, 14.0, 5.0])], 2, 6.0)), res("ss_house_01_lod", 2, shape(&[([0.0; 3], [26.0, 18.0, 9.0])], 1, 6.0)),

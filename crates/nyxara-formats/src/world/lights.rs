@@ -1,10 +1,10 @@
 //! The lamps of the map that are seen from far away. Each area has a map file with a list of their places, one of their
 //! colours and one of how bright they are.
 
-use crate::pso::Layout;
-use crate::resource::{value, values};
-use anyhow::{ensure, Context, Result};
+use nyxara_core::error::{ensure, Context, Result};
 use nyxara_core::hash::joaat;
+use nyxara_core::resource::{value, values};
+use nyxara_formats::pso::Layout;
 
 /// The member of a map with the three lists, and the class of the places in the first one.
 pub const LAMPS: u32 = 0xB019_9551;
@@ -43,8 +43,8 @@ pub fn read(contents: &[u8], first: usize) -> Result<Vec<Light>> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::pso::making::{item, Making, Put::*};
+    use nyxara_formats::pso::making::{item, Making, Put::*};
+    use nyxara_formats::world::lights::*;
 
     fn map(bright: u16) -> (Vec<u8>, u64) {
         let list = |name: u32, at: u32, item: u16| (name, at, 82, item, 0);
@@ -75,10 +75,10 @@ mod tests {
     #[test]
     #[ignore = "reads the game: NYXARA_GAME_DIR=<folder> cargo test --release -- --ignored"]
     fn lamps_of_an_area_of_the_game() {
-        let Some((folder, ctx)) = crate::tests::game() else { return };
+        let Some((folder, ctx)) = nyxara_core::testing::game() else { return };
         let area = "levels.rpf/levels/americas/map/environment/island_01/lo_lowlands/lo_rtrk/lo_rtrk_metadata.rpf";
         let archive = ctx.open_archive(&format!("{}/{area}", folder.display())).unwrap();
-        let tile = crate::shapes::tile_box("n05_w12").unwrap();
+        let tile = nyxara_formats::shapes::tile_box("n05_w12").unwrap();
         let mut inside = 0;
         for size in ["small", "medium", "large"] {
             let entry = &archive.entries[ctx.find(&archive, &format!("lo_rtrk_metadata_distlodlights_{size}.zmap")).unwrap()];

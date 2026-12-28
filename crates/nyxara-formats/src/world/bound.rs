@@ -11,8 +11,8 @@
 //! - 2, a stick with round ends, and 4, one with flat ends: its two ends at +0 and +8, its radius at +4
 //! - 3, a box: four of its corners, of which no two share an edge, at +4, +6, +8 and +10
 
-use crate::resource::{Resource, Value};
-use anyhow::{bail, ensure, Context, Result};
+use nyxara_core::error::{bail, ensure, Context, Result};
+use nyxara_core::resource::{Resource, Value};
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 type Point = [f32; 3];
@@ -203,8 +203,8 @@ fn mesh(file: &Resource, at: usize, stand: &Stand) -> Result<Option<Mesh>> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::resource::making::{floats, shorts, Put};
+    use nyxara_core::resource::making::{floats, shorts, Put};
+    use nyxara_formats::world::bound::*;
 
     /// A group with one mesh, which it turns by 90 degrees and moves: three corners, a triangle and a ball.
     #[test]
@@ -252,7 +252,7 @@ mod tests {
     #[test]
     #[ignore = "reads the game: NYXARA_GAME_DIR=... cargo test --release -- --ignored"]
     fn a_real_square_reads() {
-        let Some((folder, ctx)) = crate::tests::game() else { return };
+        let Some((folder, ctx)) = nyxara_core::testing::game() else { return };
         let archive = ctx.open_archive(&folder.join("levels.rpf/levels/americas/map/terrain/n05_w09_n08_w12/n05_w12.rpf").to_string_lossy()).unwrap();
         let mut triangles = 0;
         for entry in archive.entries.iter().filter(|entry| entry.kind == Some(6)) {

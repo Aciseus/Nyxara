@@ -4,11 +4,11 @@
 //! 16 bits an axis (record 0xED86F522). Roads and pavements are graphs in archives of their own (`road_nodes.rpf`,
 //! `pavement_nodes.rpf`), a file for each part of the map; a link names its two ends by file number and place in the file.
 
-use crate::pso::Layout;
-use crate::Ctx;
+use nyxara_core::Ctx;
+use nyxara_core::rpf::Archive;
+use nyxara_formats::pso::Layout;
 use rayon::prelude::*;
 use std::collections::HashMap;
-use nyxara_core::rpf::Archive;
 
 const BATCH: u32 = 0x7C47_5B5D;
 const BLADE: u32 = 0xED86_F522;
