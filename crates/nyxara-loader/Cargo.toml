@@ -1,0 +1,27 @@
+[package]
+name = "nyxara-loader"
+description = "Nyxara's mod loader: the game opens changed archives instead of its own"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "nyxara_mods"
+crate-type = ["cdylib"]  # assets/nyxara_mods.dll, which the program that runs the game loads from its mods folder
+
+[target.'cfg(windows)'.dependencies]
+iced-x86 = { version = "1.22", default-features = false, features = ["std", "decoder", "encoder", "block_encoder", "instr_info"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_Kernel",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+] }
