@@ -1,11 +1,11 @@
-use super::*;
-use crate::query::Query;
-use crate::search;
-use crate::store::{about, look};
 use nyxara_core::hash::joaat;
 use nyxara_core::names::Names;
 use nyxara_core::testing::{archive, ctx, Folder};
 use nyxara_formats::texttable::making::made;
+use nyxara_index::query::Query;
+use nyxara_index::search;
+use nyxara_index::store::{about, look};
+use nyxara_index::update::*;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -171,7 +171,7 @@ fn another_game_and_a_damaged_index_start_anew() {
 fn rows_of_archives_that_are_gone_are_cleared() {
     let setup = Setup::new();
     setup.update();
-    crate::store::open(&setup.index, &setup.game.to_string_lossy(), false).unwrap().execute_batch("
+    nyxara_index::store::open(&setup.index, &setup.game.to_string_lossy(), false).unwrap().execute_batch("
         INSERT INTO folders(id, file, path) VALUES(900, 77, 'old.rpf');
         INSERT INTO entries VALUES(77, 900, 'car_old', '', 1, 1, 0, '00', 1, '');
         INSERT INTO texts VALUES(77, 'old.rpf/x', 'Other', '00', '', 'Cash of old');").unwrap();
@@ -204,7 +204,7 @@ fn a_second_reading_is_told_and_the_index_is_free_while_an_archive_is_read() {
 fn a_regular_expression_fits_a_name_with_and_without_its_ending() {
     let query = |line: &str| Query::read(line).unwrap();
     for (line, name, right) in [("/^car_hi$/", "car_hi.zft", true), ("/zft$/", "car_hi.zft", true), ("/^car$/", "car_hi.zft", false), ("/^nameless$/", "nameless", true)] {
-        let crate::query::Name::Pattern(pattern) = &query(line).names[0][0] else { panic!("{line}") };
+        let nyxara_index::query::Name::Pattern(pattern) = &query(line).names[0][0] else { panic!("{line}") };
         assert_eq!(search::fits(pattern, name), right, "{line} {name}");
     }
 }

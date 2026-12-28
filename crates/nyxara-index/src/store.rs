@@ -1,6 +1,6 @@
 //! The database of an index: one file, SQLite, which the window reads too (`app/gamefiles.py`).
 
-use anyhow::{bail, Context, Result};
+use nyxara_core::error::{bail, Context, Result};
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use std::path::{Path, PathBuf};
 use std::time::Duration;

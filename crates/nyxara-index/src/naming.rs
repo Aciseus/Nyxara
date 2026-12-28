@@ -3,7 +3,7 @@
 //! hashed and counts if a file has that hash.
 
 use nyxara_core::context::{files_in, is_rpf, Ctx, Steps};
-use anyhow::{Context, Result};
+use nyxara_core::error::{Context, Result};
 use nyxara_core::hash::{joaat, name64};
 use nyxara_core::names::{frames, halves, near, numbers, readings, words, Pattern};
 use nyxara_core::rpf::{Archive, Entry};

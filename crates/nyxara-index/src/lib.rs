@@ -6,6 +6,9 @@
 //!
 //! `naming` finds the names of files, which archives do not have, and `words` those behind the short hashes inside files.
 
+// Every file names Nyxara's own code by the name of its crate, here too.
+extern crate self as nyxara_index;
+
 pub mod naming;
 pub mod query;
 pub mod read;

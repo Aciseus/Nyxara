@@ -1,9 +1,9 @@
 //! Looks things up in an index. There are more than a million files and ten million texts, so all processors look at a
 //! part of them each.
 
-use crate::query::{Name, Query};
-use crate::store::look;
-use anyhow::Result;
+use nyxara_core::error::Result;
+use nyxara_index::query::{Name, Query};
+use nyxara_index::store::look;
 use rayon::prelude::*;
 use regex::Regex;
 use rusqlite::functions::FunctionFlags;

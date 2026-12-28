@@ -1,9 +1,9 @@
 //! What is in an archive and in the archives in it, or in a texture store: a row for each file, and the texts.
 
-use anyhow::Result;
+use nyxara_core::Ctx;
+use nyxara_core::error::Result;
 use nyxara_core::hash::joaat;
 use nyxara_core::rpf::{Archive, Entry};
-use nyxara_core::Ctx;
 use nyxara_formats::{texttable, ttpf::Store};
 use rayon::prelude::*;
 use std::collections::HashMap;
@@ -177,7 +177,7 @@ pub fn texts(ctx: &Ctx, archives: &[Archive], labels: &Labels, tell: Tell, mut t
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_index::read::*;
 
     #[test]
     fn numbers_are_easy_to_read() {

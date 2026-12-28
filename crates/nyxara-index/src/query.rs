@@ -8,7 +8,7 @@
 //!
 //! What only looks like one of these is a word like any other.
 
-use anyhow::{Context, Result};
+use nyxara_core::error::{Context, Result};
 use nyxara_core::kind;
 use regex::{Regex, RegexBuilder};
 
@@ -128,7 +128,7 @@ fn size(text: &str) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_index::query::*;
 
     fn said(line: &str) -> String {
         let query = Query::read(line).unwrap();

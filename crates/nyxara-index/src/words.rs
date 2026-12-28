@@ -3,8 +3,8 @@
 //! Then it tries every word there is, from the best source to the worst: the game's program, the names of files, what
 //! stands in files, names made up from those, and lists that somebody else made.
 
-use anyhow::{Context, Result};
 use nyxara_core::context::{Ctx, Steps};
+use nyxara_core::error::{Context, Result};
 use nyxara_core::hash::{joaat, joaat_exact};
 use nyxara_core::names::{halves, numbers, readings, words, Pattern};
 use nyxara_core::rpf::{Archive, Entry};
@@ -185,8 +185,8 @@ fn find(ctx: &Ctx, wanted: &Wanted, effort: &Effort, in_files: impl FnOnce(&(dyn
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use nyxara_core::testing::{ctx, Folder};
+    use nyxara_index::words::*;
 
     #[test]
     fn names_come_from_the_best_source() {

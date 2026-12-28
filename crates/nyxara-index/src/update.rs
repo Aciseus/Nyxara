@@ -1,13 +1,13 @@
 //! Keeps an index up to date. An archive is read again only if its size or date is another one, and what is different in
 //! it is written down, so that an update of the game can be compared with the version before.
 
-use crate::read::{self, thousands, Labels, Row, Tell, Text};
-use crate::store::{open, set, writing};
-use anyhow::{anyhow, Result};
 use nyxara_core::context::is_rpf;
+use nyxara_core::Ctx;
+use nyxara_core::error::{anyhow, Result};
 use nyxara_core::explain::explain;
 use nyxara_core::rpf::Archive;
-use nyxara_core::Ctx;
+use nyxara_index::read::{self, thousands, Labels, Row, Tell, Text};
+use nyxara_index::store::{open, set, writing};
 use regex::Regex;
 use rusqlite::{params, Connection, Transaction};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -107,7 +107,7 @@ pub fn update(ctx: &Ctx, file: &Path, plan: &Plan, tell: Tell) -> Result<Totals>
     base.execute_batch(FRESH)?;
     let now = stamps(plan.game, plan.without)?;
     let names = ctx.names.path.as_deref().and_then(stamp).map_or(String::new(), |(size, date)| format!("{size}:{date}"));
-    if crate::store::about(&base, "names")?.is_some_and(|before| before != names) {
+    if nyxara_index::store::about(&base, "names")?.is_some_and(|before| before != names) {
         // More names are known now. The date has every archive read again, also when this is stopped halfway.
         base.execute("UPDATE files SET date=-1 WHERE entries IS NOT NULL", [])?;
     }
