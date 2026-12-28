@@ -2599,7 +2599,6 @@ dependencies = [
 name = "nyxara-engine"
 version = "1.0.2"
 dependencies = [
- "anyhow",
  "clap",
  "nyxara-core",
  "nyxara-formats",
@@ -2614,7 +2613,6 @@ dependencies = [
 name = "nyxara-formats"
 version = "1.0.2"
 dependencies = [
- "anyhow",
  "bcpack-rs",
  "block_compression",
  "clap",
@@ -2638,7 +2636,6 @@ dependencies = [
 name = "nyxara-index"
 version = "1.0.2"
 dependencies = [
- "anyhow",
  "nyxara-core",
  "nyxara-formats",
  "rayon",
@@ -2659,7 +2656,6 @@ dependencies = [
 name = "nyxara-manager"
 version = "1.0.2"
 dependencies = [
- "anyhow",
  "base64 0.22.1",
  "blake3",
  "chrono",
@@ -2668,6 +2664,7 @@ dependencies = [
  "html-escape",
  "image",
  "indexmap",
+ "nyxara-core",
  "parking_lot",
  "percent-encoding",
  "regex",
