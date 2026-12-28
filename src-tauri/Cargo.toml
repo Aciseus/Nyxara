@@ -1,0 +1,32 @@
+[package]
+name = "nyxara"
+description = "Nyxara, a mod manager for GTA VI: the window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "Nyxara"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+nyxara-engine.workspace = true
+nyxara-manager.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+arboard = { version = "3", default-features = false }
+parking_lot = "0.12"
+rfd = { version = "0.17", default-features = false }
+tauri = { version = "2", features = ["tray-icon", "image-ico"] }
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"  # the version that Tauri has, for its downloads and for pages that stop
+windows = "0.62"
+winreg = "0.55"
