@@ -2,11 +2,12 @@
 //! that are made for a model from several textures are kept here too, under a hash of their own.
 
 use nyxara_core::context::files_in;
-use crate::model::Drawable;
-use crate::resource::Cursor;
-use crate::texture::Texture;
-use crate::ttpf::{Entry, Store};
-use anyhow::{ensure, Result};
+use nyxara_core::error::{ensure, Result};
+use nyxara_core::resource::Cursor;
+use nyxara_formats::model::Drawable;
+use nyxara_formats::picture::quick_png;
+use nyxara_formats::texture::Texture;
+use nyxara_formats::ttpf::{Entry, Store};
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
@@ -83,7 +84,7 @@ impl Stores {
 
     /// Whether a texture is a picture of colours and no map: its format says that its numbers are those of a screen.
     pub fn colours(&self, hash: u64) -> bool {
-        self.place(hash).is_some_and(|(_, entry)| crate::texture::is_srgb(entry.dxgi))
+        self.place(hash).is_some_and(|(_, entry)| nyxara_formats::texture::is_srgb(entry.dxgi))
     }
 
     pub fn find(&self, hash: u64) -> Option<Texture> {
@@ -128,8 +129,13 @@ impl Stores {
         store.shown(entry).ok().map(|(picture, level)| (level, picture.numbers()))
     }
 
-    fn make_png(&self, hash: u64) -> Option<Vec<u8>> {
+    /// `quick` makes the file fast, not small.
+    fn make_png(&self, hash: u64, quick: bool) -> Option<Vec<u8>> {
         let (store, entry) = self.place(hash)?;
+        if quick && !light(entry.dxgi) {
+            let made = store.read(entry).and_then(|texture| texture.picture()).and_then(|picture| quick_png(picture.width, picture.height, &picture.rgba()));
+            if let Ok(png) = made { return Some(png); }
+        }
         let smaller = || store.shown(entry).and_then(|(picture, _)| picture.png(picture.pixel.channels()));
         store.read(entry).and_then(|texture| if light(entry.dxgi) { smaller() } else { texture.png() }).or_else(|_| smaller()).inspect_err(|error| eprintln!("texture {hash:016x}: {error:#}")).ok()
     }
@@ -139,17 +145,19 @@ impl Stores {
         // the same picture for all textures that are the same
         let hash = self.stored(hash);
         if !self.pictures.contains_key(&hash) {
-            let picture = self.make_png(hash);
+            let picture = self.make_png(hash, false);
             self.pictures.insert(hash, picture);
         }
         self.pictures[&hash].clone()
     }
 
-    /// Makes the pictures that these drawables need, several at a time, so that `png` has them.
+    /// Makes the pictures that these drawables need, several at a time, so that `png` has them. Those of the relief are as many as
+    /// all the others: where models are only looked at, they are made fast.
     pub fn ready(&mut self, drawables: &[Drawable]) {
         let named = drawables.iter().flat_map(|drawable| [&drawable.diffuse, &drawable.bump, &drawable.shine]).flatten().flatten();
         let missing: HashSet<u64> = named.map(|hash| self.stored(*hash)).filter(|hash| self.places.contains_key(hash) && !self.pictures.contains_key(hash)).collect();
-        let made: Vec<_> = missing.into_par_iter().map(|hash| (hash, self.make_png(hash))).collect();
+        let relief: HashSet<u64> = drawables.iter().filter(|_| self.viewing).flat_map(|drawable| &drawable.bump).flatten().map(|hash| self.stored(*hash)).collect();
+        let made: Vec<_> = missing.into_par_iter().map(|hash| (hash, self.make_png(hash, relief.contains(&hash)))).collect();
         self.pictures.extend(made);
     }
 
@@ -157,7 +165,7 @@ impl Stores {
     pub fn pixels(&self, hash: u64) -> Option<(u32, u32, Vec<u8>, bool)> {
         let (store, entry) = self.place(hash).filter(|(_, entry)| entry.pictures == 1)?;
         let picture = store.shown(entry).inspect_err(|error| eprintln!("texture {hash:016x}: {error:#}")).ok()?.0;
-        Some((picture.width, picture.height, picture.rgba(), crate::texture::is_srgb(entry.dxgi)))
+        Some((picture.width, picture.height, picture.rgba(), nyxara_formats::texture::is_srgb(entry.dxgi)))
     }
 
     /// The colours of each picture of a texture that has several, with their width and height.
@@ -167,7 +175,7 @@ impl Stores {
             let texture = store.read(entry)?;
             let slices = texture.pictures()?.into_iter().map(|levels| {
                 let first = levels.into_iter().next().unwrap_or_default();
-                Ok(crate::texture::decode(texture.format.dds, texture.width, texture.height, first)?.rgba())
+                Ok(nyxara_formats::texture::decode(texture.format.dds, texture.width, texture.height, first)?.rgba())
             }).collect::<Result<Vec<_>>>()?;
             Ok((texture.width as usize, texture.height as usize, slices))
         };
@@ -200,7 +208,7 @@ fn light(dxgi: u32) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_formats::textures::stores::*;
 
     #[test]
     fn textures_that_are_the_same() {

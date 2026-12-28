@@ -10,11 +10,11 @@
 //! unit of every page, then from the next 2 KiB on the pages of one channel after another. Units are samples times the
 //! channels of the Opus stream, which can be two.
 
-use crate::opus::{self, Opus};
-use crate::resource::{value, Cursor};
-use crate::sound::{wav_file, Sound};
-use anyhow::{bail, ensure, Context, Result};
+use nyxara_core::error::{bail, ensure, Context, Result};
 use nyxara_core::hash::joaat;
+use nyxara_core::resource::{value, Cursor};
+use nyxara_formats::opus::{self, Opus};
+use nyxara_formats::sound::{wav_file, Sound};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
@@ -520,8 +520,8 @@ pub fn streams(contents: &[u8]) -> Result<Vec<Stream>> {
 
 #[cfg(test)]
 pub mod tests {
-    use super::*;
-    use crate::sound::tests::{loudest, tone};
+    use nyxara_formats::audio::awc::*;
+    use nyxara_formats::sound::tests::{loudest, tone};
 
     /// A sound: its codec, rate, samples and data.
     type Kept = (u8, u16, u32, Vec<u8>);
@@ -699,7 +699,7 @@ pub mod tests {
     #[test]
     #[ignore = "reads the game: NYXARA_GAME_DIR=<folder> cargo test --release -- --ignored"]
     fn the_banks_of_the_game_come_back() {
-        let Some((folder, ctx)) = crate::tests::game() else { return };
+        let Some((folder, ctx)) = nyxara_core::testing::game() else { return };
         let (mut banks, mut music, mut parted, mut louder) = (0, 0, 0, 0);
         for archive in ctx.archives(&folder).unwrap() {
             for entry in archive.entries.iter().filter(|entry| entry.chunks.is_empty() && entry.cipher.is_none() && (16..=8 << 20).contains(&entry.size)) {
@@ -745,7 +745,7 @@ pub mod tests {
     #[test]
     #[ignore = "reads the game: NYXARA_GAME_DIR=<folder> cargo test --release -- --ignored"]
     fn a_tone_in_banks_of_the_game() {
-        let Some((folder, ctx)) = crate::tests::game() else { return };
+        let Some((folder, ctx)) = nyxara_core::testing::game() else { return };
         let read = |path: &str| ctx.read(&format!("{}/audio.rpf/sfx/{path}", folder.display())).unwrap();
         let file = tone(44_100, 2, 3.0).wav();
         let is_tone = |sound: &Stream| {

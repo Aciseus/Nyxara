@@ -7,10 +7,10 @@
 //! file), its number (u32 +8), where in the animation it starts and ends (f32 +0x28 and +0x2C) and how fast it goes
 //! (f32 +0x30). The other files are `<dictionary>-<n>.zad`, tables of animations made the same way.
 
-use crate::clip::{self, Animation};
-use crate::model::{BoneMove, Move};
-use crate::resource::Cursor;
-use anyhow::{Context, Result};
+use nyxara_core::error::{Context, Result};
+use nyxara_core::resource::Cursor;
+use nyxara_formats::clip::{self, Animation};
+use nyxara_formats::model::{BoneMove, Move};
 use std::collections::{HashMap, HashSet};
 
 const BASE: u64 = 0x5000_0000;
@@ -248,7 +248,7 @@ pub fn motion(d: &[u8], names: &[&str], beside: &Beside) -> Result<Vec<u8>> {
     let all = clips(d);
     let list: Vec<&Clip> = names.iter().filter_map(|n| all.iter().find(|c| c.name.eq_ignore_ascii_case(n))).collect();
     let length = list.iter().map(|c| c.length).fold(0.0, f32::max);
-    anyhow::ensure!(!list.is_empty() && length > 0.0, "this file has no such clip");
+    nyxara_core::error::ensure!(!list.is_empty() && length > 0.0, "this file has no such clip");
     let total = ((length * RATE).round() as usize + 1).min(120_000);
     let mut known: HashMap<u32, Option<Animation>> = HashMap::new();
     let mut turns: HashMap<u32, Vec<Option<[f32; 4]>>> = HashMap::new();
@@ -325,7 +325,7 @@ pub fn motion(d: &[u8], names: &[&str], beside: &Beside) -> Result<Vec<u8>> {
 /// A movement that `motion` made, for a glTF file: `name` is what it is called there.
 pub fn as_move(name: &str, motion: &[u8]) -> Result<Move> {
     let mut from = Cursor { bytes: motion, at: 0 };
-    anyhow::ensure!(from.take(4)? == b"NXA1", "this is no movement");
+    nyxara_core::error::ensure!(from.take(4)? == b"NXA1", "this is no movement");
     let count = from.get::<u32>()? as usize;
     let (rate, all) = (from.get::<f32>()?, from.get::<u32>()?);
     from.get::<u32>()?;
@@ -356,7 +356,7 @@ fn held<const N: usize>(v: &[Option<[f32; N]>]) -> Option<Vec<[f32; N]>> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_formats::animation::scene::*;
 
     #[test]
     fn a_dictionary_names_its_clips_and_their_pieces() {

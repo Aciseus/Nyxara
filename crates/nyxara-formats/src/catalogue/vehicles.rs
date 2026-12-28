@@ -4,10 +4,10 @@
 //! Most records name the vehicle they are for. Some are filed under the name of its handling instead, or under a name that no
 //! vehicle has; `owner` finds out whose they are. Parts name no vehicle, but each vehicle has files of its own for them.
 
-use super::{name, names};
-use crate::pso::{Layout, Record, Words};
-use anyhow::Result;
+use nyxara_core::error::Result;
 use nyxara_core::hash::joaat_exact;
+use nyxara_formats::catalogue::{name, names};
+use nyxara_formats::pso::{Layout, Record, Words};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -307,9 +307,9 @@ impl Vehicles {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::pso::making::{item, Making, Put, Put::*};
     use nyxara_core::hash::joaat;
+    use nyxara_formats::catalogue::vehicles::*;
+    use nyxara_formats::pso::making::{item, Making, Put, Put::*};
 
     fn list(block: u32, count: u16) -> [Put; 4] {
         [Link(block, 0), Short(count), Short(count), Word(0)]

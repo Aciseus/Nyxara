@@ -10,8 +10,8 @@
 //! how many channels there are of each sort. The places of the channels follow, those of a sort filled up to a multiple
 //! of four.
 
-use crate::resource::{value, values, Cursor, Resource};
-use anyhow::{ensure, Context, Result};
+use nyxara_core::error::{ensure, Context, Result};
+use nyxara_core::resource::{value, values, Cursor, Resource};
 
 /// The hashes of `bonerotation` and `bonetranslation`.
 pub const ROTATION: u32 = 0x98E1_750C;
@@ -134,7 +134,7 @@ fn part(contents: &[u8], at: usize, tracks: usize) -> Result<Vec<Vec<f32>>> {
         places.push(list);
     }
     if let Some(unknown) = [6, 9].into_iter().find(|sort| !places[*sort].is_empty()) {
-        anyhow::bail!("it has channels of the sort {unknown}, which cannot be read yet");
+        nyxara_core::error::bail!("it has channels of the sort {unknown}, which cannot be read yet");
     }
 
     let mut rows = vec![vec![f32::NAN; 4 * tracks]; frames];
@@ -254,8 +254,8 @@ fn changes(channel: &[u8], frames: usize) -> Result<Vec<f32>> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::resource::making::{floats, Put};
+    use nyxara_core::resource::making::{floats, Put};
+    use nyxara_formats::animation::clip::*;
 
     fn words(numbers: &[u32]) -> Vec<u8> {
         numbers.iter().flat_map(|number| number.to_le_bytes()).collect()
@@ -335,7 +335,7 @@ mod tests {
     #[test]
     #[ignore = "reads the game: NYXARA_GAME_DIR=<folder> cargo test --release -- --ignored"]
     fn a_walk_of_the_game() {
-        let Some((folder, ctx)) = crate::tests::game() else { return };
+        let Some((folder, ctx)) = nyxara_core::testing::game() else { return };
         let file = "anim.rpf/anim/ingame/gameplay/locomotion/clip_female_generic.rpf/gameplay@locomotion@female_generic@normal@standing@high_heel@var_01@walk@stance_neutral.zcd";
         let contents = ctx.read(&format!("{}/{file}", folder.display())).unwrap();
         let all: Vec<Animation> = (0..contents.len() - 0x60).step_by(8).filter_map(|at| animation(&contents, at).unwrap()).collect();

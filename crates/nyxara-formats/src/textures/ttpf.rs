@@ -11,13 +11,13 @@
 //! - a chunk is loaded with all its bytes, and what follows them up to the next one is counted in its word;
 //! - places in the file have 32 bits, pages of textures 21, and the number of textures 16.
 
-use crate::convert::NotRead;
-use crate::picture::Picture;
-use crate::texture::{Given, Layout, Sort, Texture};
-use anyhow::{anyhow, bail, ensure, Context, Result};
 use bcpack::bc1::{QuadTable, Window};
 use flate2::{read::ZlibDecoder, write::ZlibEncoder, Compression};
+use nyxara_core::error::{anyhow, bail, ensure, Context, Result};
 use nyxara_core::platform::{Platform, PLATFORMS};
+use nyxara_formats::convert::NotRead;
+use nyxara_formats::picture::Picture;
+use nyxara_formats::texture::{Given, Layout, Sort, Texture};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
@@ -150,10 +150,10 @@ impl Store {
         let (Some(head), Some(platform)) = (head, platform) else { bail!("this is no texture store: it does not start with {}", known()) };
         ensure!(length <= u32::MAX as u64, "a store of {length} bytes is more than the game can read");
 
-        let count = crate::resource::value::<u32>(&head, 4).unwrap_or(0) as usize;
+        let count = nyxara_core::resource::value::<u32>(&head, 4).unwrap_or(0) as usize;
         ensure!((3..1 << 24).contains(&count), "a store cannot have a table of {count} words");
         let table = read_part(&mut file, TABLE as u64, 8 * count).context("the table")?;
-        let mut words = crate::resource::values::<u64>(&table);
+        let mut words = nyxara_core::resource::values::<u64>(&table);
         let index = words.next().unwrap_or(0);
         let chunks: Vec<Chunk> = words.map(Chunk).collect();
         for (number, pair) in chunks.windows(2).enumerate() {
@@ -169,11 +169,11 @@ impl Store {
         let place = (index & 0xFFFF_FFFF) << 8;
         let head = read_part(&mut file, place, ABOUT).context("the index")?;
         ensure!(head.starts_with(b"ETPF") && head[5] & 2 != 0, "there is no index at 0x{place:X}");
-        let count = crate::resource::value::<u32>(&head, 8).unwrap_or(0) as usize;
+        let count = nyxara_core::resource::value::<u32>(&head, 8).unwrap_or(0) as usize;
         ensure!(place + (ABOUT + count * (ABOUT + 8)) as u64 <= chunks[0].place(), "an index of {count} textures would go into the first chunk");
         let list = read_part(&mut file, place + ABOUT as u64, count * (ABOUT + 8)).context("the index")?;
         let (abouts, hashes) = list.split_at(count * ABOUT);
-        let textures = crate::resource::values(abouts).zip(crate::resource::values(hashes)).map(|(about, hash)| Entry::read(platform.in_stores, about, hash)).collect();
+        let textures = nyxara_core::resource::values(abouts).zip(nyxara_core::resource::values(hashes)).map(|(about, hash)| Entry::read(platform.in_stores, about, hash)).collect();
         Ok(Store { path: path.to_path_buf(), textures, platform: platform.in_stores, index, chunks })
     }
 
@@ -211,7 +211,7 @@ impl Store {
         }
         match self.chunk(entry.start + length) {
             Some(to) => Ok(from..to),
-            None if entry.pictures > 1 => Err(anyhow::Error::new(NotRead("store arrays laid out otherwise")).context(format!("{} pictures that take more than their tiles", entry.pictures))),
+            None if entry.pictures > 1 => Err(nyxara_core::error::Error::new(NotRead("store arrays laid out otherwise")).context(format!("{} pictures that take more than their tiles", entry.pictures))),
             None => bail!("it does not end with a chunk"),
         }
     }
@@ -272,7 +272,7 @@ impl Store {
     /// unpacked, only the levels in it are lost, and a smaller one is still there.
     pub fn shown(&self, entry: &Entry) -> Result<(Picture, u32)> {
         let entry = &self.mended(entry);
-        let whole = self.read(entry).and_then(|texture| crate::texture::shown(entry.dxgi, entry.width, entry.height, texture.first_level()?));
+        let whole = self.read(entry).and_then(|texture| nyxara_formats::texture::shown(entry.dxgi, entry.width, entry.height, texture.first_level()?));
         let why = match whole {
             Ok(picture) => return Ok((picture, 0)),
             Err(why) if entry.pictures != 1 => return Err(why),
@@ -295,7 +295,7 @@ impl Store {
         }
         let Some((level, rows)) = layout.largest(&data, &good) else { return Err(why) };
         let level = level as u32;
-        Ok((crate::texture::shown(entry.dxgi, (entry.width >> level).max(1), (entry.height >> level).max(1), rows)?, level))
+        Ok((nyxara_formats::texture::shown(entry.dxgi, (entry.width >> level).max(1), (entry.height >> level).max(1), rows)?, level))
     }
 
     /// How many chunks are packed in each way: not at all, zlib, for blocks.
@@ -596,7 +596,7 @@ pub fn verify(path: &Path) -> Result<Vec<String>> {
     let wrong = |entry: &Entry| {
         let texture = store.blank(entry);
         let error = texture.layout().and_then(|layout| store.chunks_of(entry, &layout)).err()?;
-        Some(format!("{} ({} x {}, {} levels, {}): {error:#}", texture.name, entry.width, entry.height, entry.levels, crate::texture::format_name(entry.dxgi)))
+        Some(format!("{} ({} x {}, {} levels, {}): {error:#}", texture.name, entry.width, entry.height, entry.levels, nyxara_formats::texture::format_name(entry.dxgi)))
     };
     Ok(store.textures.iter().filter(|entry| store.is_plain(entry)).filter_map(wrong).collect())
 }
@@ -608,12 +608,12 @@ pub fn split(path: &str) -> Option<(&str, &str)> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::picture::Pixel;
-    use crate::picture::tests::Drawn as _;
-    use crate::tests::Folder;
-    use crate::{dds, texture};
     use nyxara_core::platform::XBOX_SERIES;
+    use nyxara_core::testing::Folder;
+    use nyxara_formats::picture::Pixel;
+    use nyxara_formats::picture::tests::Drawn as _;
+    use nyxara_formats::textures::ttpf::*;
+    use nyxara_formats::{dds, texture};
 
     const PINK: [u8; 4] = [255, 0, 255, 255];
     const GREEN: [u8; 4] = [0, 255, 0, 255];
@@ -741,7 +741,7 @@ mod tests {
         assert!(is(&new, 0, PINK) && is(&new, 1, GREEN) && is(&new, 3, PINK));
         assert!(new.read(&new.textures[2]).unwrap().data == old.read(&old.textures[1]).unwrap().data);
         let bytes = std::fs::read(&new.path).unwrap();
-        assert_eq!((crate::resource::value::<u64>(&bytes, 8), new.chunks.last().map(|end| (end.start(), end.codec()))), (Some(0x14000), Some((0x14000, 1))));
+        assert_eq!((nyxara_core::resource::value::<u64>(&bytes, 8), new.chunks.last().map(|end| (end.start(), end.codec()))), (Some(0x14000), Some((0x14000, 1))));
         assert_eq!((new.chunks[1].place() - old.chunks[1].place()) % 0x1000, 0);
         // the hash of a name
         assert!(changed(&folder, &old, &[("Some_Name.png", &pink)]).find("some_name").is_some());

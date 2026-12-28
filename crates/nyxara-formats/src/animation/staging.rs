@@ -6,9 +6,9 @@
 //!
 //! What happens in a scene are events in lists. An event can have a list of its own, whose times count from its start.
 
-use crate::pso::Layout;
-use crate::resource::{value, Value};
-use anyhow::Result;
+use nyxara_core::error::Result;
+use nyxara_core::resource::{value, Value};
+use nyxara_formats::pso::Layout;
 
 mod class {
     pub const PERSON: u32 = 0x64D9_7283;
@@ -156,8 +156,8 @@ pub fn read(contents: &[u8], first: usize) -> Result<Staging> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::pso::making::{item, Making, Put::{self, *}};
+    use nyxara_formats::animation::staging::*;
+    use nyxara_formats::pso::making::{item, Making, Put::{self, *}};
 
     const SCENE: u32 = 0xAAAA_0001;
     const GROUP: u32 = 0xAAAA_0002;

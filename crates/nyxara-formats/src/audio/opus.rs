@@ -1,8 +1,8 @@
 //! Opus, the form of most of the game's sounds: packets of at most 120 ms each at 48,000 samples a second. The game has
 //! them bare, a file (`.opus`) has them in Ogg pages.
 
-use crate::sound::Sound;
-use anyhow::{anyhow, bail, ensure, Context, Result};
+use nyxara_core::error::{anyhow, bail, ensure, Context, Result};
+use nyxara_formats::sound::Sound;
 use ogg::{PacketReader, PacketWriteEndInfo, PacketWriter};
 use std::io::Cursor;
 
@@ -98,7 +98,7 @@ impl Opus {
         let mut reader = PacketReader::new(Cursor::new(file));
         let mut next = || reader.read_packet().context("the file is damaged, cut off, or has several sounds one after another: save it as one Ogg Opus file");
         let head = next()?.filter(|head| head.data.starts_with(b"OpusHead")).context("this is no Ogg Opus file")?;
-        let lead: u16 = crate::resource::value(&head.data, 10).context("the head of the file is too short")?;
+        let lead: u16 = nyxara_core::resource::value(&head.data, 10).context("the head of the file is too short")?;
         ensure!(
             lead == LEAD,
             "it has {lead} samples before the sound, but the game expects {LEAD}, so everything would be {} samples off: encode it in the usual way (ffmpeg -c:a libopus, without -application lowdelay and with frames of 10 ms or more)",
@@ -144,7 +144,7 @@ impl Opus {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_formats::audio::opus::*;
 
     #[test]
     fn the_length_of_packets() {

@@ -2,10 +2,10 @@
 //! condition: the first part whose condition is met is fitted. Conditions ask for modifications, and a preset is a list of
 //! modifications for a weapon. A modification can stand for a bundle of others, and can give a slot a finish.
 
-use super::{name, names};
-use crate::pso::{Layout, Record, Words};
-use anyhow::Result;
+use nyxara_core::error::Result;
 use nyxara_core::hash::joaat_exact;
+use nyxara_formats::catalogue::{name, names};
+use nyxara_formats::pso::{Layout, Record, Words};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -278,7 +278,7 @@ impl Weapons {
     /// The sets with the conditions of each part, as the game has them.
     pub fn conditions(&self, words: Words) -> Vec<Value> {
         self.sets.iter().map(|(set, one)| {
-            let named: serde_json::Map<String, Value> = one.named.iter().map(|(hash, condition)| (crate::pso::named(*hash, words), condition.json(words))).collect();
+            let named: serde_json::Map<String, Value> = one.named.iter().map(|(hash, condition)| (nyxara_formats::pso::named(*hash, words), condition.json(words))).collect();
             let slots: Value = one.slots.iter().map(|(slot, options)| json!({
                 "slot": name(*slot, words),
                 "options": options.iter().map(|(part, condition)| json!({ "part": name(*part, words), "model": name(self.models.get(part).copied().unwrap_or(0), words), "if": condition.json(words) })).collect::<Value>(),
@@ -290,7 +290,7 @@ impl Weapons {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_formats::catalogue::weapons::*;
 
     fn weapons() -> Weapons {
         let mut all = Weapons::default();
@@ -335,7 +335,7 @@ mod tests {
     /// The same from a file: a set with a named condition, a part, a weapon and a preset.
     #[test]
     fn a_file_reads() {
-        use crate::pso::making::{item, Making, Put::*};
+        use nyxara_formats::pso::making::{item, Making, Put::*};
         let of = joaat_exact;
         let (entry, option, pair) = (0x91, 0x92, 0x93);
         let list = |at: usize, count: u16| [Link(at as u32, 0), Short(count), Short(count), Word(0)];

@@ -4,9 +4,9 @@
 //! An item can be made from another one, which may be in the kits' shared file, and has from it what it does not say itself.
 //! What it says freely are tags: a key with a list of values.
 
-use super::name;
-use crate::pso::{Layout, Record, Words};
-use anyhow::{Context, Result};
+use nyxara_core::error::{Context, Result};
+use nyxara_formats::catalogue::name;
+use nyxara_formats::pso::{Layout, Record, Words};
 use roxmltree::Node;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -74,8 +74,8 @@ fn tags(record: &Record, member: u32) -> Tags {
 }
 
 fn tags_json(tags: &Tags, words: Words) -> Value {
-    let called = |key: u32| TAGS.iter().find(|tag| tag.0 == key).map_or_else(|| crate::pso::named(key, words), |tag| tag.1.to_string());
-    tags.iter().map(|(key, values)| (called(*key), super::names(values, words))).collect::<Map<_, _>>().into()
+    let called = |key: u32| TAGS.iter().find(|tag| tag.0 == key).map_or_else(|| nyxara_formats::pso::named(key, words), |tag| tag.1.to_string());
+    tags.iter().map(|(key, values)| (called(*key), nyxara_formats::catalogue::names(values, words))).collect::<Map<_, _>>().into()
 }
 
 /// The numbers of the regions in a set of 256 bits, from 1.
@@ -219,9 +219,9 @@ pub fn dirt(xml: &str) -> Option<Value> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::pso::making::{item, Making, Put, Put::*};
     use nyxara_core::hash::joaat;
+    use nyxara_formats::catalogue::clothes::*;
+    use nyxara_formats::pso::making::{item, Making, Put, Put::*};
 
     fn list(block: u32, count: u16) -> [Put; 4] {
         [Link(block, 0), Short(count), Short(count), Word(0)]

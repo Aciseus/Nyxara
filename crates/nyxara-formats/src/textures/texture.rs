@@ -9,16 +9,16 @@
 //! are, +0x30 its name, +0x38 width, height and depth, +0x3E its sort, +0x3F its format, +0x40 how its tiles are laid
 //! out, +0x42 the number of its levels.
 
-use crate::convert::NotRead;
-use crate::dds::Dds;
-use crate::picture::{Picture, Pixel};
-use crate::resource::{half, values, Resource};
-use anyhow::{bail, ensure, Context, Result};
 use bcpack::pixels::{blocks_to_rgba, mode_from_dxgi};
 use block_compression::decode::decode_block_bc6h_float;
 use block_compression::encode::{compress_rgba16, compress_rgba8};
 use block_compression::{BC6HSettings, BC7Settings, CompressionVariant};
+use nyxara_core::error::{bail, ensure, Context, Result};
 use nyxara_core::platform::{Format, Place, Platform, Tiling};
+use nyxara_core::resource::{half, values, Resource};
+use nyxara_formats::convert::NotRead;
+use nyxara_formats::dds::Dds;
+use nyxara_formats::picture::{Picture, Pixel};
 use std::ops::Range;
 use std::path::Path;
 
@@ -176,7 +176,7 @@ impl Texture {
     /// The same for the data that is there: it must have exactly the bytes that the levels take.
     fn checked(&self) -> Result<Layout> {
         if self.depth != 1 {
-            return Err(anyhow::Error::new(NotRead("textures of several pictures")).context(format!("{} has {} pictures", self.name, self.depth)));
+            return Err(nyxara_core::error::Error::new(NotRead("textures of several pictures")).context(format!("{} has {} pictures", self.name, self.depth)));
         }
         let layout = self.layout()?;
         ensure!(layout.total == self.data.len() as u64, "the levels take {} bytes, and there are {}", layout.total, self.data.len());
@@ -215,7 +215,7 @@ impl Texture {
     fn volume(&self) -> Result<Vec<Vec<Vec<u8>>>> {
         const BYTES: usize = 8;
         if self.levels != 1 || self.format.element != Some(BYTES) || self.format.blocks {
-            return Err(anyhow::Error::new(NotRead("volume textures")).context(format!("{}: {} layers with {} levels in the format {}", self.name, self.depth, self.levels, format_name(self.format.dds))));
+            return Err(nyxara_core::error::Error::new(NotRead("volume textures")).context(format!("{}: {} layers with {} levels in the format {}", self.name, self.depth, self.levels, format_name(self.format.dds))));
         }
         let [wide, high, deep] = [self.width, self.height, self.depth].map(|side| side as usize);
         let [across, down, back] = [wide, high, deep].map(|side| side.div_ceil(8));
@@ -364,7 +364,7 @@ impl Given {
     pub fn open(path: &Path) -> Result<Given> {
         let read = || {
             let file = std::fs::read(path)?;
-            anyhow::Ok(if path.extension().is_some_and(|ending| ending.eq_ignore_ascii_case("dds")) { Given::Dds(file) } else { Given::Png(Picture::read(&file)?) })
+            Ok::<_, nyxara_core::error::Error>(if path.extension().is_some_and(|ending| ending.eq_ignore_ascii_case("dds")) { Given::Dds(file) } else { Given::Png(Picture::read(&file)?) })
         };
         read().with_context(|| format!("reading {}", path.display()))
     }
@@ -565,8 +565,8 @@ pub fn format_name(dxgi: u32) -> String {
 
 #[cfg(test)]
 pub mod tests {
-    use super::*;
     use nyxara_core::platform::XBOX_SERIES;
+    use nyxara_formats::textures::texture::*;
 
     /// An empty texture, as a dictionary has it.
     pub fn blank(dxgi: u8, width: u32, height: u32, levels: u32) -> Texture {
@@ -674,7 +674,7 @@ pub mod tests {
 
     #[test]
     fn light_is_not_cut_off() {
-        let halves = |numbers: [f32; 4]| numbers.iter().flat_map(|&one| crate::resource::to_half(one).to_le_bytes()).collect::<Vec<u8>>();
+        let halves = |numbers: [f32; 4]| numbers.iter().flat_map(|&one| nyxara_core::resource::to_half(one).to_le_bytes()).collect::<Vec<u8>>();
         assert_eq!(light(10, 1, 1, halves([4.0, 0.5, 0.0, 1.0])).unwrap(), [[4.0, 0.5, 0.0, 1.0]]);
         assert_eq!(light(34, 1, 1, halves([2.0, 8.0, 0.0, 0.0])[..4].to_vec()).unwrap(), [[2.0, 8.0, 0.0, 1.0]]);
         // 1.0 is 15 for the power and no digits: in 11, 11 and 10 bits; 2.0 is one power more
@@ -728,7 +728,7 @@ pub mod tests {
 
     #[test]
     fn a_dictionary() {
-        use crate::resource::making::Put;
+        use nyxara_core::resource::making::Put;
         const FIRST: usize = 0x200;
         let picture = noisy(28, 32, 32, 1);
         // one in a format that is not known: its size is given all the same
@@ -761,7 +761,7 @@ pub mod tests {
     #[ignore = "reads the game: NYXARA_GAME_DIR=<folder> cargo test --release -- --ignored"]
     fn sizes_of_all_dictionaries() {
         let (mut count, mut unknown) = (0, 0);
-        crate::tests::virtual_blocks(&[5], |path, _, contents, first| {
+        nyxara_core::testing::virtual_blocks(&[5], |path, _, contents, first| {
             for texture in dictionary(&XBOX_SERIES, contents, first).unwrap_or_else(|error| panic!("{path}: {error:#}")) {
                 count += 1;
                 match texture.layout() {

@@ -1,8 +1,8 @@
 //! Sound files: reads WAV, FLAC, MP3, Ogg Vorbis and Ogg Opus, and writes WAV.
 
-use crate::opus::Opus;
-use crate::resource::{value, values, Cursor, Value};
-use anyhow::{anyhow, bail, ensure, Context, Result};
+use nyxara_core::error::{anyhow, bail, ensure, Context, Result};
+use nyxara_core::resource::{value, values, Cursor, Value};
+use nyxara_formats::opus::Opus;
 use std::io;
 
 pub struct Sound {
@@ -148,7 +148,7 @@ fn mp3(file: &[u8]) -> Result<Sound> {
 
 #[cfg(test)]
 pub mod tests {
-    use super::*;
+    use nyxara_formats::audio::sound::*;
 
     /// A tone of 440 Hz, half as loud as it could be.
     pub fn tone(rate: u32, channels: usize, seconds: f32) -> Sound {

@@ -9,7 +9,7 @@ pub mod handling;
 pub mod vehicles;
 pub mod weapons;
 
-use crate::pso::{named, Words};
+use nyxara_formats::pso::{named, Words};
 use serde_json::Value;
 
 /// A hash as its name, and null for none.

@@ -3,9 +3,9 @@
 //! Such a file has a header of 128 bytes, in which the format is four letters. `DX10` stands for a second header of 20
 //! bytes with the format's number (DXGI). Then come the pictures, each with its levels.
 
-use crate::resource::value;
-use crate::texture::{format_name, linear, Sort, Texture};
-use anyhow::{ensure, Context, Result};
+use nyxara_core::error::{ensure, Context, Result};
+use nyxara_core::resource::value;
+use nyxara_formats::texture::{format_name, linear, Sort, Texture};
 
 /// Where things are in the header.
 const HEIGHT: usize = 12;
@@ -116,9 +116,9 @@ pub fn write(texture: &Texture, pictures: &[Vec<Vec<u8>>]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::resource::making::Put;
-    use crate::texture::tests::{blank, noisy};
+    use nyxara_core::resource::making::Put;
+    use nyxara_formats::texture::tests::{blank, noisy};
+    use nyxara_formats::textures::dds::*;
 
     /// The same file with only the first header.
     fn short(file: &[u8], letters: &[u8; 4]) -> Vec<u8> {
@@ -152,7 +152,7 @@ mod tests {
         let mut data = texture.data.clone();
         assert!(texture.replace_levels(&mut data, &levels[..2]).unwrap());
         let new = Texture { data, ..texture.clone() }.all_levels().unwrap();
-        let third = crate::texture::decode(28, 32, 32, levels[1].clone()).unwrap().halved();
+        let third = nyxara_formats::texture::decode(28, 32, 32, levels[1].clone()).unwrap().halved();
         assert!(new[..2] == levels[..2] && new[2] == third.bytes && new[3] == third.halved().bytes);
         // of these floats no smaller ones are made
         let texture = noisy(10, 64, 64, 7);

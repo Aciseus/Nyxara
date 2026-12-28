@@ -2,7 +2,7 @@
 //! Bink. What a film is stands at its start: its size, length and speed, its sound tracks, and where each picture is.
 //! The pictures themselves are not decoded.
 
-use anyhow::{ensure, Context, Result};
+use nyxara_core::error::{ensure, Context, Result};
 use nyxara_core::resource::value;
 
 /// Enough of a film to read what it is: its start with the places of the pictures.
@@ -120,7 +120,7 @@ impl Film {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use nyxara_formats::video::bink::*;
 
     /// A film with two pictures, the first a whole one.
     fn film(sort: &[u8; 4], tracks: &[(u16, u16, u32)]) -> Vec<u8> {

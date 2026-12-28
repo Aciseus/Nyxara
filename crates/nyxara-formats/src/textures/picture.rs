@@ -1,6 +1,6 @@
 //! Pictures as rows of pixels, and as PNG files.
 
-use anyhow::{bail, Context, Result};
+use nyxara_core::error::{bail, Context, Result};
 use png::{BitDepth, ColorType, Compression, Transformations};
 use std::io::Cursor;
 
@@ -172,7 +172,7 @@ impl Picture {
 
 #[cfg(test)]
 pub mod tests {
-    use super::*;
+    use nyxara_formats::textures::picture::*;
     use std::path::PathBuf;
 
     /// What a folder for tests can have besides plain files.
@@ -181,7 +181,7 @@ pub mod tests {
         fn picture(&self, name: &str, side: u32, colour: [u8; 4]) -> PathBuf;
     }
 
-    impl Drawn for crate::tests::Folder {
+    impl Drawn for nyxara_core::testing::Folder {
         fn picture(&self, name: &str, side: u32, colour: [u8; 4]) -> PathBuf {
             let picture = Picture { width: side, height: side, pixel: Pixel::Rgba8, bytes: colour.repeat((side * side) as usize) };
             self.file(name, &picture.png(4).unwrap())

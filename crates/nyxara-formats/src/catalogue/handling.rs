@@ -1,10 +1,10 @@
 //! How vehicles drive. A record has a name, the name of the record it is made from, and components: one for the engine, one for
 //! the suspension and so on, each of a class of its own. What a record does not say, the one it is made from does.
 
-use super::{name, names};
-use crate::pso::{Layout, Words};
-use anyhow::Result;
+use nyxara_core::error::Result;
 use nyxara_core::hash::joaat_exact;
+use nyxara_formats::catalogue::{name, names};
+use nyxara_formats::pso::{Layout, Words};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
@@ -88,9 +88,9 @@ impl All {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::pso::making::{item, Making, Put::*};
     use nyxara_core::hash::joaat;
+    use nyxara_formats::catalogue::handling::*;
+    use nyxara_formats::pso::making::{item, Making, Put::*};
 
     #[test]
     fn what_is_missing_comes_from_the_base() {
