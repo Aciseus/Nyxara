@@ -24,7 +24,7 @@ regex = "1"
 rusqlite = { version = "0.37", features = ["bundled", "functions"] }
 ureq = { version = "3", default-features = false, features = ["native-tls", "platform-verifier"] }
 url = "2"
-zip = "6"
+zip = "9"
 sevenz-rust2 = "0.30.0"
 unrar = "0.5.8"
 roxmltree = "0.21"
