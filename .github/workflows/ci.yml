@@ -1,5 +1,3 @@
-# Runs by itself on GitHub: at every push and for every pull request. It tests the code that decides where the files of a mod go.
-# "Run workflow" on the Actions page starts it by hand.
 name: Check
 
 on:
