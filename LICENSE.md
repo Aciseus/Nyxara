@@ -1,5 +1,7 @@
 # <img src="logo.png" width="36" height="36" align="absmiddle" alt="Nyxara Logo" /> Nyxara License
 
+ANYTHING NOT MADE BY US // IS OPEN SOURCE BY THE ORIGINAL OWNER IS FREE TO USE WE'RE NOT CLAIMING COPYRIGHT OWNERSHIP TO THE CODE THAT DOES NOT BELONG TO US.
+
 Copyright (c) 2026 Aciseus (github.com/Aciseus). All rights reserved.
 
 1. **Ownership & Proprietary Status:** This software and its source code are proprietary and remain the sole property of [Aciseus](https://github.com/Aciseus) (Discord: `@aciseus`), who is the exclusive author and copyright holder. You may not claim authorship or ownership of this project or its code, pass off any part of the code as your own work, or remove, alter, or hide any copyright notices or author credits from the files.
