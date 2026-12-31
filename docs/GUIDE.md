@@ -92,7 +92,7 @@ opens with the full model; saving, editing and replacing still use the file you 
 A model with very many large textures gets smaller ones, so that they fit on your graphics card.
 
 Characters are shown dressed, with their hair, beards and accessories, and animals with their fur. **Animations** plays a clip on what
-it was made for: a person, the animal, or the object itself. **Cutscenes** plays a scene with everybody and everything in it, one
+it was made for: a person, the animal, the object itself, or the light of a sign. **Cutscenes** plays a scene with everybody and everything in it, one
 section after the other, through the scene's own cameras. Drag to look around yourself; *Scene camera* goes back. Whoever or whatever
 the game's files name no model for is left out and listed under *Not shown*. Expressions of faces and the place around a scene are not
 shown yet.
