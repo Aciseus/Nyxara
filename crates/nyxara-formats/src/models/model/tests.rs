@@ -150,6 +150,32 @@ fn bones_and_what_follows_them() {
     assert!(drawables(&contents, first).unwrap()[0].geometries[0].joints.is_empty());
 }
 
+/// The blades of a fan: their places count from the bone that they hang on.
+#[test]
+fn a_shape_that_does_not_bend_hangs_on_its_bone() {
+    let mut making = one(square());
+    making.bones = vec![bone("root", 11, None, 0.0), bone("blade", 22, Some(0), 4.0)];
+    // a quarter turn: what is right of the bone is before the model
+    making.bones[1].inverse_bind = [0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 4.0, 0.0, 0.0];
+    making.models[0].holder = Some(1);
+    let (contents, first) = file(&[making.clone()], &[]);
+    let mut read = drawables(&contents, first).unwrap();
+    let before = read[0].geometries[0].clone();
+    assert!(before.holder == Some(1) && before.joints.is_empty() && before.positions[0] == [-1.0; 3]);
+    hang(&mut read);
+    let shape = &read[0].geometries[0];
+    assert_eq!((shape.positions[0], shape.joints[3], shape.weights[3], shape.holder), ([5.0, -1.0, -1.0], [1, 0, 0, 0, 0, 0, 0, 0], [255, 0, 0, 0, 0, 0, 0, 0], None));
+    let normal = shape.normals[0];
+    assert!(normal[2] > 0.999 && gltf(&read).0["nodes"][3]["skin"] == 0);
+    let after = shape.positions.clone();
+    hang(&mut read);
+    assert_eq!(read[0].geometries[0].positions, after, "once is enough");
+    // a bone that is not there
+    making.models[0].holder = Some(2);
+    let (contents, first) = file(&[making], &[]);
+    assert_eq!(drawables(&contents, first).unwrap()[0].geometries[0].holder, None);
+}
+
 #[test]
 fn turned_bones_stand_the_same_in_gltf() {
     let mut turned = bone("", 1, None, 0.0);
@@ -201,6 +227,45 @@ fn how_surfaces_are_drawn() {
     let at = contents.windows(4).position(|four| four == 0x1234_5678u32.to_le_bytes()).unwrap();
     contents[at + 0x3C] = 0x04;
     assert_eq!(drawables(&contents, first).unwrap()[0].clear, [drawn::LAID]);
+}
+
+/// A neon sign has a picture of its light and one of which of it is lit. A clip moves the latter, which has places of its own.
+#[test]
+fn the_light_of_a_sign() {
+    let [light, animated, scrolling] = ["EmissiveTex", "EmissiveAnimatedTexture", "EmissiveScrollingTexture"].map(nyxara_core::hash::joaat);
+    let glow = |name: &str, textures: &[(u32, u64)]| shaders::Shader { name: nyxara_core::hash::joaat(name), textures: textures.iter().map(|&(what, hash)| (what, Some(hash))).collect(), passes: 1 }.glow();
+    assert_eq!(glow("standard", &[(animated, 6)]), None);
+    assert_eq!(glow("standard", &[(light, 5)]), Some(Glow { light: 5, lit: None, set: 0 }));
+    assert_eq!(glow("standard_emissive_layer", &[(light, 5)]), Some(Glow { light: 5, lit: None, set: 1 }));
+    assert_eq!(glow("standard_emissive_animated", &[(light, 5), (animated, 6)]), Some(Glow { light: 5, lit: Some(6), set: 1 }));
+    assert_eq!(glow("a floor", &[(light, 5), (animated, 6), (scrolling, 7)]), Some(Glow { light: 5, lit: Some(7), set: 2 }));
+
+    let mut sign = triangle(0);
+    sign.sheets[0] = vec![[0.25, 0.5]; sign.positions.len()];
+    let drawable = Drawable { geometries: vec![sign, triangle(1)], diffuse: vec![None; 2], glows: vec![Some(Glow { light: 5, lit: Some(6), set: 1 })], ..Default::default() };
+    let file = |shown: bool| gltf::parts(&gltf::glb_with("it", &[drawable.clone()], &mut |_| None, &Extras { shown, ..Default::default() }).unwrap()).0;
+    let (window, saved) = (file(true), file(false));
+    assert_eq!(window["materials"][0]["extras"]["nyxara"]["glow"], json!({ "light": "0000000000000005", "lit": "0000000000000006" }));
+    let places = |file: &Value, shape: usize| file["meshes"][0]["primitives"][shape]["attributes"]["TEXCOORD_1"].is_u64();
+    assert_eq!((places(&window, 0), places(&window, 1), window["materials"][1]["extras"].is_null()), (true, false, true));
+    assert!(!places(&saved, 0) && saved["materials"][0]["extras"].is_null(), "only the window needs it");
+}
+
+/// The files of things that break have them a second time, as they look then, and coarse shapes that are never drawn.
+#[test]
+fn what_a_whole_object_does_not_show() {
+    let drawn = [0xFF01, 0xFF01, 0, 0];
+    let more = |passes: [u32; 4], state: Option<&'static str>| Making { shaders: Vec::new(), passes, state, ..one(square()) };
+    let all = [Making { passes: drawn, ..one(square()) }, more(drawn, Some("damaged")), more([0; 4], None), more(drawn, None)];
+    let (contents, first) = file(&all, &[1, 2, 3, 4]);
+    let mut drawables = drawables(&contents, first).unwrap();
+    // the last is a part like any other, such as a wheel
+    assert_eq!(drawables.iter().map(|drawable| drawable.spare).collect::<Vec<_>>(), [false, true, true, false]);
+    whole(&mut drawables);
+    assert_eq!(drawables.iter().map(|drawable| drawable.geometries.len()).collect::<Vec<_>>(), [1, 0, 0, 1]);
+    // what has shaders of its own is an object of its own
+    let (contents, first) = file(&[one(square()), Making { state: Some("damaged"), ..one(square()) }], &[1, 2]);
+    assert!(nyxara_formats::models::model::drawables(&contents, first).unwrap().iter().all(|drawable| !drawable.spare));
 }
 
 #[test]
@@ -306,7 +371,7 @@ fn a_file_with_everything() {
     let turn = |bone: u32, turns: Vec<[f32; 4]>| BoneMove { bone, turns: Some(turns), places: None };
     let still = [0.0, 0.0, 0.0, 1.0];
     let moves = [Move {
-        name: "wave".into(), rate: 2.0, forms: vec![vec![0.0], vec![0.5], vec![1.0]],
+        name: "wave".into(), times: vec![0.0, 0.5, 1.0], forms: vec![vec![0.0], vec![0.5], vec![1.0]],
         bones: vec![turn(2, vec![still, [0.0, 1.0, 0.0, 0.0], still]), turn(99, vec![still; 3]), BoneMove { bone: 0, turns: None, places: Some(vec![[1.0; 3]; 3]) }],
     }];
     let glb = gltf::glb_with("it", std::slice::from_ref(&drawable), &mut |_| None, &Extras { all: true, weld: true, moves: &moves, ..Extras::default() }).unwrap();
@@ -331,6 +396,24 @@ fn a_file_with_everything() {
     }).collect();
     assert_eq!(paths, [("arm", "rotation"), ("it_0_skeleton", "translation"), ("it_0_skinned", "weights")]);
     assert_eq!([0, 1, 2].map(|at| accessor(&animation["samplers"][at]["input"])["count"].clone()), [json!(3), json!(1), json!(3)]);
+
+    // what comes on top of another movement: next to no turn for bones that are turned at rest
+    let quarter = [0.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2];
+    let bones: Vec<Bone> = (1..=6).map(|hash| Bone { rotation: quarter, ..bone(&format!("bone{hash}"), hash, None, 3.0) }).collect();
+    let body = Drawable { bones, ..drawable.clone() };
+    let turned_first = |first: [f32; 4]| {
+        let moves = [Move { name: "effort".into(), times: vec![0.0, 0.5], forms: Vec::new(), bones: (1..=6).map(|bone| BoneMove { bone, turns: Some(vec![first; 2]), places: Some(vec![[1.0, 0.0, 0.0]; 2]) }).collect() }];
+        let glb = gltf::glb_with("it", std::slice::from_ref(&body), &mut |_| None, &Extras { moves: &moves, ..Extras::default() }).unwrap();
+        let (json, data) = gltf::parts(&glb);
+        let of = |at: usize| numbers(&json, data, &json["animations"][0]["samplers"][at]["output"]);
+        (of(0), of(1))
+    };
+    let rest = [0.0, quarter[2], 0.0, quarter[3]];
+    let near = |is: &[f32], wanted: &[f32]| is.len() == wanted.len() && is.iter().zip(wanted).all(|(one, other)| (one - other).abs() < 1e-5);
+    let (turns, places) = turned_first(still);
+    assert!(near(&turns, &rest) && near(&places, &[4.0, 0.0, 0.0]), "{turns:?} {places:?}");
+    let (turns, places) = turned_first(rest);
+    assert!(near(&turns, &rest) && near(&places, &[1.0, 0.0, 0.0]), "a pose of its own stays: {turns:?} {places:?}");
 
     // without anything asked for, a file has what it always had
     let (plain, _) = gltf(std::slice::from_ref(&drawable));
@@ -387,6 +470,23 @@ fn the_face_hangs_on_the_head() {
     let bones = &join(skeleton, vec![eyes]).unwrap()[0].bones;
     assert_eq!(bones.iter().map(|bone| bone.parent).collect::<Vec<_>>(), [None, Some(0), Some(1), Some(2)]);
     assert_eq!([bones[2].inverse_bind[12], bones[3].inverse_bind[12]], [-1.0, -3.0]);
+}
+
+/// Clothes can have several skeletons, and each of their bones counts from the bone of the body that it names.
+#[test]
+fn bones_of_clothes_hang_on_those_of_the_body() {
+    let cloth = |name: &str, hash: u32, parent: Option<usize>, under: u32, x: f32| Bone { under, ..bone(name, hash, parent, x) };
+    let mut making = one(square());
+    making.bones = vec![cloth("hem", 10, None, 2, 0.5), cloth("hem_low", 11, Some(0), 2, 0.75)];
+    // what names no bone of a body is none of clothes
+    making.others = vec![vec![cloth("sleeve", 20, None, 3, 0.25), cloth("cuff", 21, Some(0), 3, 0.5)], vec![bone("odd", 30, None, 0.0)]];
+    let (contents, first) = file(&[making], &[]);
+    let read = drawables(&contents, first).unwrap();
+    assert_eq!(read[0].bones.iter().map(|bone| (&bone.name[..], bone.parent, bone.under)).collect::<Vec<_>>(), [("hem", None, 2), ("hem_low", Some(0), 2), ("sleeve", None, 3), ("cuff", Some(2), 3)]);
+    let body = vec![bone("root", 1, None, 0.0), bone("hips", 2, Some(0), 1.0), bone("arm", 3, Some(0), 3.0)];
+    let bones = &join(body, read).unwrap()[0].bones;
+    let hang: Vec<(&str, Option<usize>, f32)> = bones[3..].iter().map(|bone| (&bone.name[..], bone.parent, bone.inverse_bind[12])).collect();
+    assert_eq!(hang, [("hem", Some(1), -1.5), ("hem_low", Some(3), -1.75), ("sleeve", Some(2), -3.25), ("cuff", Some(5), -3.5)]);
 }
 
 /// A bone cannot get a parent that hangs on the bone itself.
