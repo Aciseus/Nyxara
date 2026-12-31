@@ -18,8 +18,8 @@ pub mod textures;
 pub mod video;
 pub mod world;
 
-// each decoder goes by its own name, wherever its folder is
-pub use animation::{clip, network, scene, staging};
+// each decoder goes by its own name, wherever its folder is; `animation::animation` has the name of its folder
+pub use animation::{cutscene, network, scene};
 pub use audio::{awc, opus, sound};
 pub use metadata::{dialogue, fxdb, patch, presets, pso, rbf, script, subtitles, texttable};
 pub use models::{alembic, breaking, cloth, cover, hair, lettering, looks, model, modeledit, obj, roots, surface, vehicle, wardrobe, weapon, zones};
