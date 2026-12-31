@@ -146,6 +146,10 @@ const CELL: f32 = 0.03;
 /// How far under and over the skin its clothes are looked for, in metres.
 const UNDER: f32 = 0.02;
 const OVER: f32 = 0.06;
+/// How far something reaches under clothes before it counts as deep under them, and how near to a covered place one is covered
+/// as well: the edge of a waistband looks up, and its inside looks at the skin.
+const DEEP: f32 = 0.045;
+const BESIDE: f32 = 0.015;
 /// How far under a shirt the jacket is looked for that it stands out of.
 const LOOSE: f32 = 0.09;
 
@@ -188,19 +192,65 @@ pub fn leave_out(all: &mut [Drawable], worn: &[Worn]) -> Vec<bool> {
     }).collect()
 }
 
+/// The clothes that hide what is under them: their triangles, each with how far out it is worn and the way its outside looks,
+/// and which of them are near a place.
+struct Cloth {
+    triangles: Vec<([V; 3], u8, V)>,
+    near: HashMap<[i32; 3], Vec<u32>>,
+}
+
+impl Cloth {
+    fn of<'a>(all: impl IntoIterator<Item = &'a Drawable>) -> Cloth {
+        // nothing is hidden under what one can see through
+        let clear = |d: &Drawable| ["fishnet", "mesh", "lace", "sheer", "tights_", "stocking"].iter().any(|w| d.name.contains(w)) || d.clear.iter().any(|&c| c == 2);
+        let mut triangles: Vec<([V; 3], u8, V)> = Vec::new();
+        for d in all.into_iter().filter(|d| !clear(d)) {
+            let Some(own) = layer(&d.name).map(|l| l.0).filter(|&l| l > 0) else { continue };
+            for g in &d.geometries {
+                let looks = |t: &[u32]| t.iter().filter_map(|&i| g.normals.get(i as usize)).fold([0.0; 3], |a, n| [0, 1, 2].map(|k| a[k] + n[k]));
+                triangles.extend(g.indices.chunks_exact(3).filter_map(|t| Some(([*g.positions.get(t[0] as usize)?, *g.positions.get(t[1] as usize)?, *g.positions.get(t[2] as usize)?], own, looks(t)))));
+            }
+        }
+        let mut near: HashMap<[i32; 3], Vec<u32>> = HashMap::new();
+        for (i, (t, ..)) in triangles.iter().enumerate() {
+            let (lo, hi) = ([0, 1, 2].map(|k| t[0][k].min(t[1][k]).min(t[2][k])), [0, 1, 2].map(|k| t[0][k].max(t[1][k]).max(t[2][k])));
+            let (a, b) = (cell(lo), cell(hi));
+            if (0..3).any(|k| b[k] - a[k] > 40) {
+                continue;
+            }
+            for x in a[0]..=b[0] {
+                for y in a[1]..=b[1] {
+                    for z in a[2]..=b[2] {
+                        near.entry([x, y, z]).or_default().push(i as u32);
+                    }
+                }
+            }
+        }
+        Cloth { triangles, near }
+    }
+
+    /// Whether there is any between `from` and the end of `way` that is worn further out than `own`; if it is to be `over` that
+    /// place, one that the way leads out of: not a shirt that the inside of a waistband looks at.
+    fn on(&self, from: V, way: V, own: u8, over: bool) -> bool {
+        let mut last = [i32::MIN; 3];
+        (0..=10).any(|i| {
+            let c = cell([0, 1, 2].map(|k| from[k] + way[k] * i as f32 / 10.0));
+            c != std::mem::replace(&mut last, c) && self.near.get(&c).is_some_and(|l| l.iter().map(|&t| &self.triangles[t as usize]).any(|t| t.1 > own && (!over || dot(t.2, way) > 0.0) && meets(from, way, &t.0)))
+        })
+    }
+}
+
+fn cell(v: V) -> [i32; 3] {
+    v.map(|x| (x / CELL).floor() as i32)
+}
+
 /// Takes away the skin that lies under clothes, and the clothes under others, by their places. All parts are in the same
 /// space, as they were modelled. What `told` is true for stays as it is.
 pub fn hide(all: &mut [Drawable], told: &[bool]) {
     let free = |i: usize| told.get(i) != Some(&true);
-    let cell = |v: V| v.map(|x| (x / CELL).floor() as i32);
-    let mut cloth: Vec<([V; 3], u8)> = Vec::new();
+    let cloth = Cloth::of(all.iter());
     let mut shoes: Vec<(V, V)> = Vec::new();
     for d in all.iter() {
-        // nothing is hidden under what one can see through
-        let Some(own) = layer(&d.name).map(|l| l.0).filter(|&l| l > 0 && !["fishnet", "mesh", "lace", "sheer", "tights_", "stocking"].iter().any(|w| d.name.contains(w)) && !d.clear.iter().any(|&c| c == 2)) else { continue };
-        for g in &d.geometries {
-            cloth.extend(g.indices.chunks_exact(3).filter_map(|t| Some([*g.positions.get(t[0] as usize)?, *g.positions.get(t[1] as usize)?, *g.positions.get(t[2] as usize)?])).map(|t| (t, own)));
-        }
         if is(&d.name, &["shoes", "boots"]) && !["sandal", "flipflop", "slipper", "court", "clog", "slider"].iter().any(|w| d.name.contains(w)) {
             for left in [true, false] {
                 let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
@@ -212,21 +262,6 @@ pub fn hide(all: &mut [Drawable], told: &[bool]) {
                 }
                 if lo[0] < hi[0] {
                     shoes.push((lo, hi));
-                }
-            }
-        }
-    }
-    let mut grid: HashMap<[i32; 3], Vec<u32>> = HashMap::new();
-    for (i, (t, _)) in cloth.iter().enumerate() {
-        let (lo, hi) = ([0, 1, 2].map(|k| t[0][k].min(t[1][k]).min(t[2][k])), [0, 1, 2].map(|k| t[0][k].max(t[1][k]).max(t[2][k])));
-        let (a, b) = (cell(lo), cell(hi));
-        if (0..3).any(|k| b[k] - a[k] > 40) {
-            continue;
-        }
-        for x in a[0]..=b[0] {
-            for y in a[1]..=b[1] {
-                for z in a[2]..=b[2] {
-                    grid.entry([x, y, z]).or_default().push(i as u32);
                 }
             }
         }
@@ -253,11 +288,7 @@ pub fn hide(all: &mut [Drawable], told: &[bool]) {
                 }
                 let under = if head { 0.004 } else if skin { UNDER } else { LOOSE };
                 let (from, way) = ([0, 1, 2].map(|k| p[k] - n[k] * under), n.map(|v| v * (under + OVER)));
-                let mut last = [i32::MIN; 3];
-                (0..=10).any(|i| {
-                    let c = cell([0, 1, 2].map(|k| from[k] + way[k] * i as f32 / 10.0));
-                    c != std::mem::replace(&mut last, c) && grid.get(&c).is_some_and(|l| l.iter().any(|&t| cloth[t as usize].1 > own && meets(from, way, &cloth[t as usize].0)))
-                })
+                cloth.on(from, way, own, false)
             }).collect();
             g.indices = g.indices.chunks_exact(3).filter(|t| head || !t.iter().all(|&i| covered.get(i as usize) == Some(&true))).flatten().copied().collect();
             // at an edge the skin goes in under the cloth
@@ -269,6 +300,56 @@ pub fn hide(all: &mut [Drawable], told: &[bool]) {
     }
 }
 
+/// Takes away what is deep under clothes, of the arms and the chest and of trousers. It cannot be seen there, but while a body
+/// moves the cloth over it does not move quite the same way, and it would come through. What is near a hem, a collar or another
+/// opening stays, so that one never sees where it ends. Legs stay whole: one sees far into the legs of shorts when somebody
+/// sits. A shirt that is in the trousers is not over them.
+pub fn bury(all: &mut [Drawable]) {
+    let trousers = |d: &Drawable| is(&d.name, BOTTOMS);
+    let (on_skin, on_trousers) = (Cloth::of(all.iter()), Cloth::of(all.iter().filter(|d| !trousers(d))));
+    for d in all.iter_mut() {
+        // shirts that are no further out than trousers hang over them all the same; shoes and what is worn under all do not
+        // skin can touch the cloth, so it is looked for from a little below
+        let (cloth, own, below) = if trousers(d) { (&on_trousers, 1, 0.0) } else if is(&d.name, &["hand"]) { (&on_skin, 0, 0.005) } else { continue };
+        let places: Vec<V> = d.geometries.iter().flat_map(|g| g.positions.iter().copied()).collect();
+        let looks: Vec<V> = d.geometries.iter().flat_map(|g| g.normals.iter().copied()).collect();
+        if places.len() != looks.len() {
+            continue;
+        }
+        let covered: Vec<bool> = places.iter().zip(&looks).map(|(p, n)| cloth.on([0, 1, 2].map(|k| p[k] - n[k] * below), n.map(|v| v * (OVER + below)), own, true)).collect();
+        let under = Near::of(places.iter().zip(&covered).filter(|x| *x.1).map(|x| *x.0), BESIDE);
+        let open = Near::of(places.iter().zip(&covered).filter(|(p, covered)| !**covered && !under.any(**p)).map(|x| *x.0), DEEP);
+        let deep: Vec<bool> = places.iter().zip(&covered).map(|(p, covered)| *covered && !open.any(*p)).collect();
+        let mut first = 0;
+        for g in &mut d.geometries {
+            let deep = &deep[first..][..g.positions.len()];
+            first += g.positions.len();
+            g.indices = g.indices.chunks_exact(3).filter(|t| !t.iter().all(|&i| deep.get(i as usize) == Some(&true))).flatten().copied().collect();
+        }
+        d.geometries.retain(|g| !g.indices.is_empty());
+    }
+}
+
+/// Places in cells as wide as what counts as near.
+struct Near(HashMap<[i32; 3], Vec<V>>, f32);
+
+impl Near {
+    fn of(places: impl Iterator<Item = V>, near: f32) -> Near {
+        let mut cells: HashMap<[i32; 3], Vec<V>> = HashMap::new();
+        for p in places {
+            cells.entry(p.map(|v| (v / near).floor() as i32)).or_default().push(p);
+        }
+        Near(cells, near)
+    }
+
+    /// Whether one of them is near `p`.
+    fn any(&self, p: V) -> bool {
+        let [x, y, z] = p.map(|v| (v / self.1).floor() as i32);
+        let is = |c: [i32; 3]| self.0.get(&c).is_some_and(|l| l.iter().any(|q| dot(sub(p, *q), sub(p, *q)) < self.1 * self.1));
+        (-1..=1).any(|i| (-1..=1).any(|j| (-1..=1).any(|k| is([x + i, y + j, z + k]))))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use nyxara_formats::model::Geometry;
@@ -276,7 +357,7 @@ mod tests {
 
     fn sheet(name: &str, y: f32, wide: f32) -> Drawable {
         let g = Geometry { positions: vec![[0.0, y, 0.0], [wide, y, 0.0], [0.0, y, wide], [1.0, y, 1.0], [1.1, y, 1.0], [1.0, y, 1.1]], uvs: None, normals: vec![[0.0, 1.0, 0.0]; 6], indices: vec![0, 1, 2, 3, 4, 5], shader: 0, joints: Vec::new(), weights: Vec::new(), ..Default::default() };
-        Drawable { geometries: vec![g], diffuse: vec![None], bump: vec![None], shine: Vec::new(), clear: Vec::new(), finish: Vec::new(), more: Vec::new(), bones: Vec::new(), name: name.into() }
+        Drawable { geometries: vec![g], diffuse: vec![None], bump: vec![None], shine: Vec::new(), clear: Vec::new(), finish: Vec::new(), more: Vec::new(), bones: Vec::new(), name: name.into(), ..Default::default() }
     }
 
     #[test]
@@ -320,6 +401,34 @@ mod tests {
         let mut all = [sheet("hand_mr1_000", 0.0, 0.1), sheet("tshirt_mr1", 0.01, 0.2)];
         hide(&mut all, &[true, false]);
         assert_eq!(all[0].geometries[0].indices.len(), 6);
+    }
+
+    /// A strip from 0 to `long`, its outside up or down.
+    fn strip(name: &str, y: f32, long: f32, up: f32) -> Drawable {
+        let count = (long / 0.01).round() as u32;
+        let positions = (0..=count).flat_map(|i| [[i as f32 * 0.01, y, 0.0], [i as f32 * 0.01, y, 0.02]]).collect();
+        let indices = (0..count).flat_map(|i| [2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2]).collect();
+        let g = Geometry { positions, normals: vec![[0.0, up, 0.0]; 2 * count as usize + 2], indices, ..Default::default() };
+        Drawable { geometries: vec![g], name: name.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn what_is_deep_under_clothes_goes_and_what_is_near_a_hem_stays() {
+        let left = |under: &str, over: Drawable| {
+            let mut all = [strip(under, 0.0, 0.4, 1.0), over];
+            bury(&mut all);
+            assert_eq!(all[1].geometries[0].indices.len(), 6 * 25, "the clothes stay");
+            all[0].geometries.first().map_or(0, |g| g.indices.len() / 6)
+        };
+        // of 40 pieces, 25 are under the shirt, and of these the last three are near its hem
+        for (under, over) in [("hand_mr1_000_nude", "tshirtcrewneck_mr1"), ("shortscargo_mr1", "tshirtcrewneck_mr1"), ("pantsdress_mr1", "jacketsuit_mr1")] {
+            let left = left(under, strip(over, 0.01, 0.25, 1.0));
+            assert_eq!(left, 18, "{under}");
+        }
+        // legs stay whole, a shirt can be in the trousers, and the inside of a waistband looks at a shirt that is not over it
+        assert_eq!(left("feet_mr1_000_nude", strip("shortscargo_mr1", 0.01, 0.25, 1.0)), 40);
+        assert_eq!(left("pantsdress_mr1", strip("shirtcasual_mr1", -0.01, 0.25, 1.0)), 40);
+        assert_eq!(left("shortscargo_mr1", strip("tshirtcrewneck_mr1", 0.01, 0.25, -1.0)), 40);
     }
 
     #[test]
