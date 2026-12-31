@@ -1060,7 +1060,7 @@ mod tests {
         for i in [0, 2, 4, 6] {
             g.uvs.as_mut().unwrap()[i][0] = 0.0;
         }
-        let drawable = |g| model::Drawable { geometries: vec![g], diffuse: vec![None], bump: vec![Some(5)], shine: Vec::new(), clear: Vec::new(), finish: Vec::new(), more: Vec::new(), bones: Vec::new(), name: String::new() };
+        let drawable = |g| model::Drawable { geometries: vec![g], diffuse: vec![None], bump: vec![Some(5)], shine: Vec::new(), clear: Vec::new(), finish: Vec::new(), more: Vec::new(), bones: Vec::new(), name: String::new(), ..Default::default() };
         let mut d = drawable(g);
         assert_eq!(apart(&mut d, 0), [0, 1]);
         assert_eq!((d.geometries.iter().map(|g| (g.shader, g.indices.len())).collect::<Vec<_>>(), d.bump.clone()), (vec![(0, 6), (1, 6)], vec![Some(5); 2]));
