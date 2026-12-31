@@ -4,7 +4,7 @@
 use nyxara_core::error::Result;
 use nyxara_core::resource::Resource;
 use nyxara_formats::models::model::search::search;
-use nyxara_formats::models::model::{drawn, open, Drawable, NO_TEXTURE};
+use nyxara_formats::models::model::{drawn, open, Drawable, Glow, NO_TEXTURE};
 use nyxara_formats::stores::Stores;
 use nyxara_formats::surface::id;
 
@@ -18,6 +18,13 @@ const GROUND: [u32; 2] = [0x3FB7_964F, 0x32B9_DF09];
 /// What to take for a shader without colours, the best first: the upper layers of walls and roads that wear off, then
 /// the ground. The names behind these hashes are unknown; looking at the pictures showed what they are.
 const INSTEAD: [u32; 4] = [0x3463_94EA, 0x7D4F_12E2, GROUND[0], GROUND[1]];
+
+/// The light of a shader (`EmissiveTex`), and what says which of it is lit (`EmissiveAnimatedTexture`, `EmissiveScrollingTexture`).
+/// The latter two each have their own places on the surface.
+const LIGHT: u32 = 0x8E0D_63EE;
+const LIT: [(u32, usize); 2] = [(0x5737_DCCA, 2), (0xE5B0_43D3, 1)];
+/// Its light is a layer of its own, with its own places.
+const LAYER: u32 = id("standard_emissive_layer");
 
 /// Where wipers clean a windscreen, and the lid that keeps the water out of a boat. The game needs these shapes and never shows them.
 const HELPERS: [u32; 2] = [id("windshield_wipermask"), id("vehicle_water_stencil")];
@@ -74,6 +81,12 @@ impl Shader {
 
     pub fn normals(&self) -> Option<u64> {
         NORMALS.iter().find_map(|what| self.find(*what))
+    }
+
+    pub fn glow(&self) -> Option<Glow> {
+        let lit = LIT.iter().find_map(|(what, set)| Some((self.find(*what)?, *set)));
+        let set = lit.map_or(usize::from(self.name == LAYER), |(_, set)| set);
+        Some(Glow { light: self.find(LIGHT)?, lit: lit.map(|(hash, _)| hash), set })
     }
 
     /// How it is drawn, as `drawn` has it.
