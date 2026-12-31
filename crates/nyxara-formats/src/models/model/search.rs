@@ -5,7 +5,8 @@ use nyxara_core::resource::Resource;
 
 /// Where the addresses of a drawable's lists of models are, one for each level of detail, the finest first.
 pub const LEVELS: [usize; 4] = [0x50, 0x58, 0x60, 0x68];
-const MOST_MODELS: u16 = 64;
+/// The Ferris wheel has 89 of them.
+const MOST_MODELS: u16 = 256;
 const MOST_GEOMETRIES: u16 = 1024;
 
 pub struct Buffers {
