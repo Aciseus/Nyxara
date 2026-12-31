@@ -32,6 +32,8 @@ export const MOVES: any = {
   face: 'Face',
   camera: 'Camera',
   thing: 'Object',
+  surface: 'Surface',
+  input: 'Steering',
   gone: 'Not in your game',
   '': 'Empty',
 };
@@ -247,7 +249,7 @@ export class StageOf extends Component<any, any> {
         );
   };
   /* Whether there is a model in the game that this clip moves. */
-  shows = (c?: any) => c[2] === 'person' || c[2] === 'animal' || (c[2] === 'thing' && !!c[3]);
+  shows = (c?: any) => c[2] === 'person' || c[2] === 'animal' || !!c[3];
   clip = (c?: any) => {
     const path = this.state.sel.path,
       [name, , moves, model] = c,
@@ -255,8 +257,10 @@ export class StageOf extends Component<any, any> {
         face: 'This clip moves a face only. Nyxara does not show expressions yet.',
         camera: 'This clip moves a camera, so there is nothing to see.',
         thing: 'This clip moves an object, and the game’s files do not say which model it is.',
+        surface: 'This clip moves the picture on an object, and the game’s files do not say which model it is.',
+        input: 'This clip holds the steering and pedals of a recorded drive. There is nothing to see in it.',
         gone: 'The movement of this clip is not in your game files.',
-        '': 'Nothing in this clip moves a body.',
+        '': 'This clip only holds values for the game. Nothing in it can be seen.',
       };
     if (!this.shows(c))
       return this.setState({
@@ -272,7 +276,7 @@ export class StageOf extends Component<any, any> {
       };
     this.setState({
       clip: c,
-      motion: [liveOf('motion', name, path)],
+      motion: [liveOf('motion', moves === 'input' ? name.replace(/_input$/, '') : name, path)],
       move: '',
       model,
     });
@@ -281,7 +285,7 @@ export class StageOf extends Component<any, any> {
   body = () => {
     const s = this.state,
       c = s.clip;
-    if (!c || !this.shows(c) || c[2] === 'thing') return null;
+    if (!c || !this.shows(c) || c[3]) return null;
     if (c[2] === 'animal') {
       const a = s.animals.find((x) => x[0] === s.who) || s.animals[0];
       return a
@@ -305,14 +309,38 @@ export class StageOf extends Component<any, any> {
   };
   /* The names of characters as the list of characters has them. */
   called = () => new Map((StageOf.kept.lists.Characters || []).map((r) => [r.id, r.n]));
-  /* One section of a scene: all who are in it, with the look they have in the list of characters. Several of the same crowd each get another of its looks. */
+  /* All who are in one section of a scene, with the look they have in the list of characters. Several of the same crowd each get another of its looks. */
+  castOf = (one?: any, at?: any) => {
+    const x = one.sections[at];
+    if (!x) return null;
+    const by = new Map(StageOf.kept.lists.Characters.map((r) => [r.id, r])),
+      seen = new Map(),
+      lookOf = (id?: any) => {
+        const r: any = by.get(id),
+          n = seen.get(id) || 0;
+        seen.set(id, n + 1);
+        return r ? (r.full + (/^(cs_|player_|cr)/.test(id) ? 0 : n)) % r.looks : 0;
+      },
+      actor = (key?: any, src?: any) => ({
+        key,
+        src,
+        motion: liveOf('motion', key, x.path),
+        hidden: x.hidden[key] || [],
+        stand: x.stands[key],
+      });
+    return {
+      of: one.n,
+      long: x.long,
+      shots: x.shots.map(([from, to, camera, start]) => [from, to, liveOf('motion', camera, x.path), start]),
+      actors: x.cast
+        .map(([key, id]) => actor(key, liveOf('person', lookOf(id), id)))
+        .concat(x.props.map(([key, path]) => actor(key, liveOf('model', path)))),
+    };
+  };
   section = (at?: any) => {
-    const s = this.state,
-      one = s.sel,
-      x = one && one.sections[at];
-    if (!x) return false;
-    const list = StageOf.kept.lists.Characters;
-    if (!list) {
+    const one = this.state.sel;
+    if (!one || !one.sections[at]) return false;
+    if (!StageOf.kept.lists.Characters) {
       this.needPeople(() => this.state.sel === one && this.section(at));
       this.setState({
         at,
@@ -320,34 +348,11 @@ export class StageOf extends Component<any, any> {
       });
       return true;
     }
-    const by = new Map(list.map((r) => [r.id, r])),
-      seen = new Map(),
-      lookOf = (id?: any) => {
-        const r: any = by.get(id),
-          n = seen.get(id) || 0;
-        seen.set(id, n + 1);
-        return r ? (r.full + (/^(cs_|player_|cr)/.test(id) ? 0 : n)) % r.looks : 0;
-      };
     this.setState({
       at,
       lost: [],
-      cast: {
-        long: x.long,
-        shots: x.shots.map(([a, b, c]) => [a, b, liveOf('motion', c, x.path)]),
-        actors: x.cast
-          .map(([key, id]) => ({
-            key,
-            src: liveOf('person', lookOf(id), id),
-            motion: liveOf('motion', key, x.path),
-          }))
-          .concat(
-            x.props.map(([key, path]) => ({
-              key,
-              src: liveOf('model', path),
-              motion: liveOf('motion', key, x.path),
-            })),
-          ),
-      },
+      cast: this.castOf(one, at),
+      after: this.castOf(one, at + 1),
     });
     return true;
   };
@@ -395,7 +400,7 @@ export class StageOf extends Component<any, any> {
     if (k === 'Clothes') return liveOf('garment', s.colour, s.sel[0]);
     if (k === 'Animations') {
       if (!s.clip || !this.shows(s.clip)) return '';
-      if (s.clip[2] === 'thing') return liveOf('model', s.clip[3]);
+      if (s.clip[3]) return liveOf('model', s.clip[3]);
       const b = this.body();
       if (!b) return '';
       if (b.look === null) {
@@ -424,8 +429,8 @@ export class StageOf extends Component<any, any> {
       s = this.state,
       k = this.props.kind,
       last = StageOf.kept.clip,
-      clip = k === 'Animations' && s.clip ? [s.sel.path, s.clip[0]] : k === 'Characters' && s.motion && last ? [last.path, last.name] : [],
-      body = k === 'Animations' && s.clip[2] !== 'thing' ? this.body() : null,
+      clip = k === 'Animations' && s.clip && s.clip[2] !== 'surface' ? [s.sel.path, s.clip[2] === 'input' ? s.clip[0].replace(/_input$/, '') : s.clip[0]] : k === 'Characters' && s.motion && last ? [last.path, last.name] : [],
+      body = k === 'Animations' && !s.clip[3] ? this.body() : null,
       what =
         k === 'Characters'
           ? ['person', s.sel.id, s.look]
@@ -655,6 +660,7 @@ export class StageOf extends Component<any, any> {
           ) : k === 'Cutscenes' && s.cast ? (
             <Model3D
               cast={s.cast}
+              after={s.after}
               quality={P.quality}
               own={this.own}
               end={this.next}
