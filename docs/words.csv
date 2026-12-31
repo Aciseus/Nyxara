@@ -1922,6 +1922,8 @@ No model of this scene is in your game files.,Ningún modelo de esta escena est�
 Not in your game,No está en tu juego,Нет в вашей игре
 Not shown,No se muestra,Не показано
 Object,Objeto,Предмет
+Surface,Superficie,Поверхность
+Steering,Dirección,Управление
 Scene camera,Cámara de la escena,Камера сцены
 Section before,Sección anterior,Предыдущая часть
 See the scene as its own cameras film it,Ver la escena como la filman sus propias cámaras,"Смотреть сцену так, как её снимают её собственные камеры"
@@ -1941,7 +1943,10 @@ Things,Cosas,Предметы
 Tops,Partes de arriba,Верх
 Women,Mujeres,Женщины
 Men,Hombres,Мужчины
-Nothing in this clip moves a body.,Nada en este clip mueve un cuerpo.,В этом клипе ничто не двигает тело.
+This clip only holds values for the game. Nothing in it can be seen.,Este clip solo contiene valores para el juego. No hay nada que ver en él.,В этом клипе только значения для игры. Смотреть в нём не на что.
+"What this clip moves is on no shape of this model, so it stands still.","Lo que mueve este clip no está en ninguna forma de este modelo, así que se queda quieto.","Того, чем движет этот клип, нет ни на одной форме этой модели, поэтому она неподвижна."
+"This clip moves the picture on an object, and the game’s files do not say which model it is.","Este clip mueve la imagen de un objeto, y los archivos del juego no dicen qué modelo es.","Этот клип движет картинкой на предмете, но в файлах игры не сказано, какая это модель."
+This clip holds the steering and pedals of a recorded drive. There is nothing to see in it.,Este clip contiene la dirección y los pedales de un recorrido grabado. No hay nada que ver en él.,В этом клипе руль и педали записанной поездки. Смотреть в нём не на что.
 Place in the movement,Posición en el movimiento,Место в движении
 Reading the movement,Leyendo el movimiento,Чтение движения
 This is not a movement.,Esto no es un movimiento.,Это не движение.
