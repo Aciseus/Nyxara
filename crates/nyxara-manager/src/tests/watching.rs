@@ -101,3 +101,10 @@ fn another_mods_folder_has_its_own_mods() {
     pc.mm.sync_mods_folder().unwrap();
     assert_eq!(listed(&pc), ["One"]);
 }
+
+#[test]
+fn a_running_program_says_where_its_file_is() {
+    let mine = std::env::current_exe().unwrap();
+    assert!(nyxara_manager::windows::program_of(std::process::id()).is_some_and(|program| nyxara_manager::windows::same_file(&program, &mine)));
+    assert_eq!(nyxara_manager::windows::program_of(u32::MAX), None);
+}
