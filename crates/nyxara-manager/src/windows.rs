@@ -165,6 +165,25 @@ pub fn running(names: &[&str]) -> BTreeMap<u32, String> {
     found
 }
 
+/// The file of a running program. Nothing for one that has ended or that this user may not look at.
+pub fn program_of(id: u32) -> Option<PathBuf> {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+        let program = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, id);
+        if program.is_null() {
+            return None;
+        }
+        let (mut path, mut length) = (vec![0u16; 1 << 15], 1 << 15);
+        let known = QueryFullProcessImageNameW(program, 0, path.as_mut_ptr(), &mut length);
+        CloseHandle(program);
+        (known != 0).then(|| String::from_utf16_lossy(&path[..length as usize]).into())
+    }
+    #[cfg(not(windows))]
+    std::fs::read_link(format!("/proc/{id}/exe")).ok()
+}
+
 pub fn system_dir() -> PathBuf {
     env_path("SystemRoot").unwrap_or_else(|| r"C:\Windows".into()).join("System32")
 }
