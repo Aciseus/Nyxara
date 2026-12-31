@@ -1,5 +1,5 @@
-//! People are made of parts, each in a file of its own: head, hands, hair, clothes. The parts only name the bones they
-//! follow, and the skeleton is in yet another file. Skin has no colour in its file either.
+//! People are made of parts, each in a file of its own: head, hands, hair, clothes. The parts name the bones they follow, and
+//! the skeleton is in yet another file; clothes have more bones, which hang on those. Skin has no colour in its file either.
 
 use nyxara_core::error::{ensure, Context, Result};
 use nyxara_core::hash::name64;
@@ -24,6 +24,10 @@ pub fn join(mut bones: Vec<Bone>, mut parts: Vec<Drawable>) -> Result<Vec<Drawab
         for mut bone in std::mem::take(&mut part.bones) {
             // parents come first, so theirs is known
             bone.parent = bone.parent.and_then(|parent| places.get(parent).copied());
+            if let Some(&under) = place_of.get(&bone.under).filter(|place| bone.under != 0 && **place < body) {
+                bone.parent.get_or_insert(under);
+                bone.inverse_bind = after(&bone.inverse_bind, &bones[under].inverse_bind);
+            }
             let place = *place_of.entry(bone.hash).or_insert(bones.len());
             places.push(place);
             if place == bones.len() {
@@ -46,10 +50,11 @@ pub fn join(mut bones: Vec<Bone>, mut parts: Vec<Drawable>) -> Result<Vec<Drawab
         }
     }
     ensure!(bones.len() <= 1 << 16, "too many bones");
+    // the face first: until it is on the head its bones are said to be around the hips
+    hang_face(&mut bones, body);
     if body > 0 {
         tie_loose_ends(&bones, &mut parts);
     }
-    hang_face(&mut bones, body);
     parts.insert(0, Drawable { bones, ..Default::default() });
     Ok(parts)
 }
