@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Only the latest release of **Nyxara** receives security updates and fixes. That is currently **v1.0.2**.
+Only the latest release of **Nyxara** receives security updates and fixes. That is currently **v1.0.3**.
 
 ## Reporting a Vulnerability
 
