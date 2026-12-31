@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 fn bone(name: &str, parent: Option<usize>, translation: [f32; 3]) -> Bone {
     let mut inverse_bind = [0.0; 16];
     (0..4).for_each(|at| inverse_bind[5 * at] = 1.0);
-    Bone { name: name.into(), hash: joaat(name), parent, translation, rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3], inverse_bind }
+    Bone { name: name.into(), hash: joaat(name), parent, under: 0, translation, rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3], inverse_bind }
 }
 
 /// A model of one square with these points for parts, and the length of its first block.
