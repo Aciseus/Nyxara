@@ -24,7 +24,7 @@
 
 Nyxara is a desktop mod manager and asset toolkit for Grand Theft Auto VI on PC. One app covers the whole job: finding mods, installing them, ordering them, sorting out conflicts, and opening the game's own archives to look inside or build mods of your own.
 
-It runs on 64-bit Windows 10 and 11, and it's a single portable `.exe`, built with Rust, Tauri, React, and Tailwind CSS. The current version is **v1.0.2**; the [changelog](CHANGELOG.md) lists what is new.
+It runs on 64-bit Windows 10 and 11, and it's a single portable `.exe`, built with Rust, Tauri, React, and Tailwind CSS. The current version is **v1.0.3**; the [changelog](CHANGELOG.md) lists what is new.
 
 | Game | Support |
 | ------ | ----------------- |
