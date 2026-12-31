@@ -162,7 +162,7 @@ fn shapes_of_other_files_are_left_out() {
 #[test]
 fn only_the_boxes_of_what_moved_change() {
     let boxes = vec![[-1.0, -1.0, -1.0, -1.0, 0.0, 0.0, 0.0, 0.0]; 3];
-    let model = Model { shapes: vec![square(), square()], hashes: None, boxes };
+    let model = Model { shapes: vec![square(), square()], boxes, holder: Some(0), ..Default::default() };
     let own = file(&[Making { models: vec![model], ..one(square()) }], &[]);
     let glb = exported(&own, |drawables| drawables[0].geometries[1].positions[2] = [1.0, 0.5, 0.0]);
     let out = apply(&own.0, own.1, &glb).unwrap();
@@ -199,6 +199,25 @@ fn skeletons_have_to_stay() {
     assert!(refused(|json| json["nodes"][1]["translation"] = json!([1.0, 3.0, 0.0])).contains("the bone arm was moved"));
     assert!(refused(|json| json["skins"] = json!([])).contains("skeletons"));
     assert!(refused(|json| json["skins"][0]["joints"] = json!([0])).contains("1 bones"));
+}
+
+/// Nyxara 1.0.2 left bones of clothes out: what was saved with it still goes back.
+#[test]
+fn bones_of_clothes_may_be_missing() {
+    let bone = |hash, name: &str, under| nyxara_formats::model::Bone { name: name.into(), under, ..nyxara_formats::model::Bone::unknown(hash) };
+    let mut making = one(MakingShape {
+        columns: square().columns.into_iter().chain([(16, 4, 0x1C, [255, 0, 0, 0].repeat(4)), (20, 4, 0x1E, vec![0; 16])]).collect(),
+        ..square()
+    });
+    making.bones = vec![bone(1, "arm", 0)];
+    making.others = vec![vec![bone(2, "sleeve", 1)]];
+    let own = file(&[making], &[]);
+    let with = |bones: Vec<nyxara_formats::model::Bone>| apply(&own.0, own.1, &exported(&own, |drawables| drawables[0].bones = bones)).map_err(|error| format!("{error:#}"));
+    assert_eq!(apply(&own.0, own.1, &exported(&own, |drawables| assert_eq!(drawables[0].bones.len(), 2))).unwrap(), own.0);
+    assert_eq!(with(vec![bone(1, "arm", 0)]).unwrap(), own.0);
+    assert!(with(vec![bone(2, "sleeve", 1)]).unwrap_err().contains("the bone arm is missing"));
+    let three = vec![bone(1, "arm", 0), bone(2, "sleeve", 1), bone(3, "cuff", 1)];
+    assert!(with(three).unwrap_err().contains("3 bones, and the game's has 2"));
 }
 
 /// Exports a model and puts it back: once as it is, once with the first shape of each drawable doubled and one vertex
