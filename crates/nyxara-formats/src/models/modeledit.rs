@@ -149,18 +149,23 @@ fn same_faces(shape: &Shape, old: &Geometry) -> Result<Vec<Option<usize>>> {
     Ok(new_of)
 }
 
-/// Refuses another skeleton: the game would not know its bones.
+/// Refuses another skeleton: the game would not know its bones. Those of clothes may be missing: Nyxara 1.0.2 left most of them
+/// out, and the skeleton is never written.
 fn same_bones(given: &Given, drawables: &[Drawable]) -> Result<()> {
     const KEEP: &str = "The skeleton cannot be changed: edit the shape only, and keep the armature as it was exported";
     let own: Vec<&Drawable> = drawables.iter().filter(|drawable| !drawable.bones.is_empty()).collect();
     let skins = given.skins();
     ensure!(skins.len() >= own.len(), "it has {} skeletons, and the game's file {}. {KEEP}", skins.len(), own.len());
     for (drawable, skin) in own.iter().zip(&skins) {
-        ensure!(skin.len() == drawable.bones.len(), "its skeleton has {} bones, and the game's has {}. {KEEP}", skin.len(), drawable.bones.len());
+        let (all, of_clothes) = (drawable.bones.len(), drawable.bones.iter().filter(|bone| bone.under != 0).count());
+        ensure!((all - of_clothes..=all).contains(&skin.len()), "its skeleton has {} bones, and the game's has {all}. {KEEP}", skin.len());
         let nodes: HashMap<&str, &reader::Joint> = skin.iter().map(|joint| (joint.name, joint)).collect();
         for bone in &drawable.bones {
             let name = bone_name(bone);
-            let joint = nodes.get(name.as_str()).with_context(|| format!("the bone {name} is missing or has another name. {KEEP}"))?;
+            let Some(joint) = nodes.get(name.as_str()) else {
+                ensure!(bone.under != 0, "the bone {name} is missing or has another name. {KEEP}");
+                continue;
+            };
             let [wide, deep, high] = bone.scale;
             let same = |given: [f64; 3], own: [f32; 3]| given.iter().zip(own.map(f64::from)).all(|(given, own)| (given - own).abs() <= 1e-3 * (1.0 + own.abs()));
             ensure!(same(joint.translation, turned(bone.translation)) && same(joint.scale, [wide, high, deep]), "the bone {name} was moved or has another size. {KEEP}");
