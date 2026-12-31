@@ -68,7 +68,7 @@ mod tests {
 
     #[test]
     fn lines_with_all_that_is_known_of_them() {
-        let bone = |name: &str, parent| Bone { hash: nyxara_core::hash::joaat(name), name: name.into(), parent, translation: [0.0; 3], rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3], inverse_bind: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0] };
+        let bone = |name: &str, parent| Bone { hash: nyxara_core::hash::joaat(name), name: name.into(), parent, under: 0, translation: [0.0; 3], rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3], inverse_bind: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0] };
         let file = gltf("cs_x", &[part()], &[bone("root", None), bone("head", Some(0))]).unwrap();
         let (json, data) = model::gltf::parts(&file);
         let one = &json["meshes"][0]["primitives"][0];
