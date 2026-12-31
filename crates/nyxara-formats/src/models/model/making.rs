@@ -60,6 +60,8 @@ pub struct Model {
     pub shapes: Vec<Shape>,
     /// The hashes of the bones that it counts in.
     pub hashes: Option<Vec<u32>>,
+    /// The bone that it hangs on if it does not bend.
+    pub holder: Option<u8>,
     /// The box of the model, and after it those of its shapes.
     pub boxes: Vec<[f32; 8]>,
 }
@@ -68,10 +70,16 @@ pub struct Model {
 pub struct Making {
     pub models: Vec<Model>,
     pub bones: Vec<Bone>,
+    /// The bones of more skeletons.
+    pub others: Vec<Vec<Bone>>,
     /// The name of each shader, and what its textures are for with their hashes.
     pub shaders: Vec<(u32, Vec<(u32, u64)>)>,
     /// Sphere and box.
     pub bounds: [f32; 12],
+    /// When each level of detail is drawn.
+    pub passes: [u32; 4],
+    /// The name of what is there beside the whole object.
+    pub state: Option<&'static str>,
 }
 
 /// The bytes of a list of numbers.
@@ -100,7 +108,7 @@ pub fn square() -> Shape {
 /// One shape in one model, with a shader without textures and boxes that fit.
 pub fn one(shape: Shape) -> Making {
     Making {
-        models: vec![Model { shapes: vec![shape], hashes: None, boxes: vec![[-1.0, -1.0, -1.0, -1.0, 0.0, 0.0, 0.0, 0.0]] }],
+        models: vec![Model { shapes: vec![shape], hashes: None, holder: Some(0), boxes: vec![[-1.0, -1.0, -1.0, -1.0, 0.0, 0.0, 0.0, 0.0]] }],
         shaders: vec![(7, Vec::new())],
         bounds: [-0.5, -0.5, -0.5, 0.9, -1.01, -1.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         ..Default::default()
@@ -167,6 +175,8 @@ fn model(blocks: &mut Blocks, model: &Model) -> usize {
         out.put_address(0x28, list);
         out[0x31] = 5;
     }
+    // of the first bit it is whether the model bends
+    if let Some(holder) = model.holder { out[0x33] = holder; } else { out[0x31] |= 1; }
     blocks.add(out)
 }
 
@@ -179,6 +189,7 @@ fn skeleton(blocks: &mut Blocks, bones: &[Bone]) -> usize {
         out.put(0x10, floats(&bone.translation));
         out.put(0x1C, bone.hash.to_le_bytes());
         out.put(0x20, floats(&bone.scale));
+        out.put(0x2C, bone.under.to_le_bytes());
         out.put_address(0x30, name);
         out.put(0x46, bone.parent.map_or(-1, |parent| parent as i16).to_le_bytes());
         list.extend(out);
@@ -227,12 +238,21 @@ fn drawable(blocks: &mut Blocks, making: &Making) -> usize {
     level.put_address(0, list);
     level.put(8, (models.len() as u16).to_le_bytes());
     let level = blocks.add(level);
-    let mut out = vec![0; 0x70];
+    let state = making.state.map(|name| blocks.add([name.as_bytes(), &[0]].concat()));
+    let mut out = vec![0; 0xD0];
     out.put(0x20, floats(&making.bounds));
+    out.put(0x80, bytes(making.passes.map(u32::to_le_bytes)));
+    if let Some(state) = state { out.put_address(0xC0, state); }
     out.put_address(0x50, level);
     if !making.bones.is_empty() {
         let skeleton = skeleton(blocks, &making.bones);
         out.put_address(0x18, skeleton);
+    }
+    if !making.others.is_empty() {
+        let others: Vec<usize> = making.others.iter().map(|bones| skeleton(blocks, bones)).collect();
+        out.put(0x9C, (others.len() as u16).to_le_bytes());
+        let others = blocks.list(&others);
+        out.put_address(0xA0, others);
     }
     if !making.shaders.is_empty() {
         let shaders = shaders(blocks, &making.shaders);
