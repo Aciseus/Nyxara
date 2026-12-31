@@ -258,11 +258,11 @@ mod tests {
     use nyxara_formats::models::weapon::*;
 
     fn bone(name: &str, parent: Option<usize>, t: [f32; 3], r: [f32; 4]) -> Bone {
-        Bone { name: name.into(), hash: 0, parent, translation: t, rotation: r, scale: [1.0; 3], inverse_bind: [0.0; 16] }
+        Bone { name: name.into(), hash: 0, parent, under: 0, translation: t, rotation: r, scale: [1.0; 3], inverse_bind: [0.0; 16] }
     }
     fn model(bones: Vec<Bone>, point: [f32; 3]) -> Drawable {
         let g = Geometry { positions: vec![point], uvs: None, normals: vec![[1.0, 0.0, 0.0]], indices: vec![0, 0, 0], shader: 0, joints: vec![[0; 8]], weights: vec![[255, 0, 0, 0, 0, 0, 0, 0]], ..Default::default() };
-        Drawable { geometries: vec![g], diffuse: vec![None], bump: vec![None], shine: Vec::new(), clear: Vec::new(), finish: Vec::new(), more: Vec::new(), bones, name: String::new() }
+        Drawable { geometries: vec![g], diffuse: vec![None], bump: vec![None], shine: Vec::new(), clear: Vec::new(), finish: Vec::new(), more: Vec::new(), bones, name: String::new(), ..Default::default() }
     }
 
     /// A receiver on the weapon's point, a barrel on the receiver's (turned a quarter round the up axis): each part lands
