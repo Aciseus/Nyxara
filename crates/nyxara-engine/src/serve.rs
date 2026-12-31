@@ -20,8 +20,8 @@
 //! - `people` every character and how many outfits it has; `person` {name, outfit, hair} one of them dressed, as glTF. `hair` is `cards`
 //!   for hair as cards; `lines` and `alembic` give only the hair, as lines in glTF or as Alembic curves
 //! - `clips` {paths, pieces} the clips of clip dictionaries: names, seconds and how many pieces, or with `pieces` how long each is
-//! - `moves` {path} what each clip of a dictionary moves, and which animals it is for; `motion` {path, clips} how it moves
-//! - `stagings` {paths} who and what plays in cutscenes, and when which camera is shown (`staging.rs`)
+//! - `moves` {path} what each clip of a dictionary moves, and which animals it is for; `motion` {path, clip} how it moves
+//! - `stagings` {paths} who and what plays in cutscenes, when which camera films and who is not seen (`cutscene.rs`)
 //! - `layer` {kind, paths} collision or navigation meshes as one shape
 //! - `film` {path} what a film is: its size, length and sound tracks
 //! - `search` {index, words, below, most} files of the game (`nyxara_index::query` says how to look for them), the best first;
@@ -33,7 +33,7 @@ use nyxara_formats::bink::{self, Film};
 use nyxara_formats::looks::{self, Source};
 use nyxara_formats::script::{Natives, Script};
 use nyxara_formats::stores::Stores;
-use nyxara_formats::{awc, dds, hair, model, scene, shapes, staging, surface, texture, wardrobe, weapon};
+use nyxara_formats::{awc, cutscene, dds, hair, model, scene, shapes, surface, texture, wardrobe, weapon};
 use nyxara_index::{query::Query, search};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -143,7 +143,8 @@ impl Desk<'_> {
         }
         let stem = path.rsplit_once('.').map_or(path, |x| x.0);
         let end = self.ctx.exe.platform.ext("ad");
-        let files = (1..400).map_while(|i| self.read(&format!("{stem}-{i}{end}")).ok().map(|x| x.0)).collect();
+        // one of the game's scenes has files that somebody meant to give their right name
+        let files = ["", "fixme"].iter().map(|more| (1..400).map_while(|i| self.read(&format!("{stem}{more}-{i}{end}")).ok().map(|x| x.0)).collect::<Vec<_>>()).find(|files| !files.is_empty()).unwrap_or_default();
         let beside = Arc::new(scene::Beside::new(files));
         *self.last_beside.lock().unwrap() = Some((path.to_string(), beside.clone()));
         beside
@@ -157,6 +158,7 @@ impl Desk<'_> {
                 let (path, member) = part(text("path")?);
                 let (d, virt, name) = self.read(path)?;
                 let mut ds = one(model::drawables(&d, virt)?, &d, virt, member)?;
+                model::whole(&mut ds);
                 if ds.len() > 1 {
                     ds.retain(|x| !model::is_stand_in_box(x));
                 }
@@ -179,6 +181,15 @@ impl Desk<'_> {
                 let mut ds = one(model::drawables(&d, virt)?, &d, virt, member)?;
                 if ds.is_empty() {
                     bail!("this model has no shape");
+                }
+                // a model that is saved as it is may come back into the game, which wants its shapes where the file has them
+                let kept = q["full"] == true && q["obj"] != true && q["moves"].as_array().is_none_or(Vec::is_empty);
+                if !kept {
+                    model::whole(&mut ds);
+                    if ds.iter().all(|drawable| drawable.geometries.is_empty()) {
+                        bail!("this model has no shape");
+                    }
+                    model::hang(&mut ds);
                 }
                 let wishes: Vec<weapon::Wish> = q["parts"].as_array().into_iter().flatten().filter_map(|part| {
                     Some(weapon::Wish { slot: part["slot"].as_str()?.to_string(), model: part["model"].as_str().map(str::to_string) })
@@ -247,8 +258,12 @@ impl Desk<'_> {
                 let paths: Vec<&str> = q["paths"].as_array().context("`paths` is missing")?.iter().filter_map(Value::as_str).collect();
                 let named = |list: &[(u32, u64)]| -> Vec<Value> { list.iter().map(|(key, model)| json!([key, self.ctx.names.get(*model).map_or_else(|| format!("{model:016x}"), str::to_string)])).collect() };
                 let list: Vec<Value> = paths.par_iter().map(|path| {
-                    let Ok(staging) = self.read(path).and_then(|(contents, first, _)| staging::read(&contents, first)) else { return json!(null) };
-                    json!({ "origin": staging.origin, "people": named(&staging.people), "things": named(&staging.things), "cameras": staging.cameras, "cuts": staging.cuts })
+                    // its clips are in the dictionary of the same name
+                    let stem = path.rsplit('/').next().unwrap_or(path).rsplit_once('.').map_or("", |parts| parts.0);
+                    let dictionary = hash::joaat(&format!("cin@{stem}"));
+                    let Ok(staging) = self.read(path).and_then(|(contents, first, _)| cutscene::staging(&contents, first, dictionary)) else { return json!(null) };
+                    let shots: Vec<_> = staging.shots.iter().map(|shot| (shot.from, shot.to, shot.camera, shot.at)).collect();
+                    json!({ "origin": staging.origin, "people": named(&staging.people), "things": named(&staging.things), "shots": shots, "hidden": staging.hidden, "stands": staging.stands })
                 }).collect();
                 Ok(serde_json::to_vec(&list)?)
             }
@@ -277,8 +292,7 @@ impl Desk<'_> {
             "motion" => {
                 let path = text("path")?;
                 let (d, ..) = self.read(path)?;
-                let names: Vec<&str> = q["clips"].as_array().context("`clips` is missing")?.iter().filter_map(Value::as_str).collect();
-                scene::motion(&d, &names, &self.beside(path))
+                scene::motion(&d, text("clip")?, &self.beside(path))
             }
             "tex" => self.tex(hash()?, q["most"].as_u64().unwrap_or(512) as u32, q["raw"] == true),
             // several at once: each with its length before it (nothing for one that can't be read), on a multiple of four
@@ -561,7 +575,7 @@ impl Desk<'_> {
         let look = |h: u32| words.get(&h).cloned();
         let moves = q["moves"].as_array().into_iter().flatten().map(|one| {
             let (path, clip) = (one[0].as_str().context("a movement without a file")?, one[1].as_str().context("a movement without a name")?);
-            scene::as_move(clip, &scene::motion(&self.read(path)?.0, &[clip], &self.beside(path))?)
+            scene::as_move(clip, &scene::motion(&self.read(path)?.0, clip, &self.beside(path))?)
         }).collect::<Result<Vec<_>>>()?;
         // whoever asks for all of it, or for a whole weapon, saves it for other programs
         let (all, shown) = (q["full"] == true, q["full"] != true && q["whole"] != true);
@@ -581,8 +595,10 @@ impl Desk<'_> {
                     let (file, member) = part(path);
                     let read = self.read(&self.detailed(file)).and_then(|(contents, first, name)| {
                         let mut drawables = one(model::drawables(&contents, first)?, &contents, first, member)?;
+                        model::whole(&mut drawables);
                         if drawables.len() > 1 { drawables.retain(|drawable| !model::is_stand_in_box(drawable)); }
                         if name.ends_with(&self.ctx.exe.platform.ext("ft")) { drawables.truncate(1); }
+                        model::hang(&mut drawables);
                         looks::with_stores(self.ctx, self.game, |stores| surface::finish(self.ctx, self.game, &mut drawables, &contents, first, &name, None, stores));
                         Ok((looks::plain(name.rsplit_once('.').map_or(&name, |parts| parts.0)), drawables))
                     });
@@ -810,7 +826,7 @@ mod tests {
     #[test]
     fn a_model_becomes_one_part_for_each_picture() {
         let g = |shader, n: u32| model::Geometry { positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, n as f32, 0.0]], uvs: None, normals: Vec::new(), indices: vec![0, 1, 2], shader, joints: Vec::new(), weights: Vec::new(), ..Default::default() };
-        let d = model::Drawable { geometries: vec![g(0, 1), g(1, 2), g(0, 3)], diffuse: vec![Some(5), Some(model::NO_TEXTURE)], bump: Vec::new(), shine: Vec::new(), clear: Vec::new(), finish: Vec::new(), more: Vec::new(), bones: Vec::new(), name: String::new() };
+        let d = model::Drawable { geometries: vec![g(0, 1), g(1, 2), g(0, 3)], diffuse: vec![Some(5), Some(model::NO_TEXTURE)], bump: Vec::new(), shine: Vec::new(), clear: Vec::new(), finish: Vec::new(), more: Vec::new(), bones: Vec::new(), name: String::new(), ..Default::default() };
         let m = mesh(&[d]).unwrap();
         let u = |o: usize| u32::from_le_bytes(m[o..o + 4].try_into().unwrap());
         assert_eq!((&m[..4], u(4), f32::from_bits(u(24))), (&b"NXM1"[..], 2, 3.0));
