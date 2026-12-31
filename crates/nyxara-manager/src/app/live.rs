@@ -86,7 +86,7 @@ impl App {
             "png" if is_texture(first) => (ask("save", json!({"hash": first, "kind": "png"}))?, "image/png"),
             "garment" => (match first.parse() { Ok(colour) => mm.dressed(later, colour)?, Err(_) => mm.dressed(rest, 0)? }, GLB),
             "person" => (ask("person", json!({"name": later, "outfit": number::<u64>(Some(&first))?}))?, GLB),
-            "motion" if pattern!(r"\.[a-z]cd$").is_match(later) => (ask("motion", json!({"path": later, "clips": [first]}))?, BYTES),
+            "motion" if pattern!(r"\.[a-z]cd$").is_match(later) => (ask("motion", json!({"path": later, "clip": first}))?, BYTES),
             "model" => (ask("glb", json!({"path": self.model(rest)?}))?, GLB),
             // live/worn/<percent>/<path>: a weapon that is not new
             "worn" => (ask("glb", json!({"path": self.model(later)?, "worn": number::<u64>(Some(&first))?.min(100)}))?, GLB),
