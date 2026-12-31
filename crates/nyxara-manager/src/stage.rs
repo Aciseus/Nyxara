@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-const FORMAT: u64 = 2;
+const FORMAT: u64 = 4;
 const SCENES: &str = "/anim/cinematic/anim/";
 const STAGINGS: &str = "/anim/cinematic/animscene/";
 const PLAYERS: [(&str, &str); 2] = [("player_story000_00", "Lucia"), ("player_story000_01", "Jason")];
@@ -89,7 +89,7 @@ struct Cast {
     named: HashMap<String, String>,
 }
 
-/// The number of a clip, and the character it moves.
+/// The number of a clip, and the character or the model it moves.
 type Said = (u64, String);
 
 impl Cast {
@@ -120,50 +120,17 @@ impl Cast {
     }
 }
 
-/// How long a camera of a stretch films: from, to, and its number.
-type Cut = (f64, f64, u64);
-
-/// When which camera films. A clip plays a scene's stretches one after the other, in pieces that end where the camera changes. The
-/// scene's file says how long each camera of a stretch films, but not which stretch comes first: the order is the one in which all their
-/// changes meet the ends of pieces.
-struct Order<'a> {
-    ends: Vec<f64>,
-    stretches: &'a [Vec<Cut>],
-    best: Vec<Cut>,
-    tries: usize,
-}
-
-impl Order<'_> {
-    fn follow(&mut self, time: f64, left: &[usize], chosen: &[Cut]) {
-        let long = |cuts: &[Cut]| cuts.iter().map(|(from, to, _)| to - from).sum::<f64>();
-        self.tries += 1;
-        if long(chosen) > long(&self.best) { self.best = chosen.to_vec(); }
-        if time > self.ends.last().copied().unwrap_or(0.0) - 0.03 || self.tries > 4000 {
-            return;
-        }
-        for &one in left {
-            let stretch = &self.stretches[one];
-            if stretch.iter().all(|(_, end, _)| self.ends.iter().any(|known| (time + end - known).abs() < 0.03)) {
-                let rest: Vec<usize> = left.iter().copied().filter(|&other| other != one).collect();
-                let more: Vec<Cut> = chosen.iter().copied().chain(stretch.iter().map(|(from, to, camera)| (time + from, time + to, *camera))).collect();
-                let until = stretch.iter().map(|cut| cut.1).fold(0.0, f64::max);
-                self.follow(time + until, &rest, &more);
-            }
-        }
-    }
-}
+/// When a camera films, from and to, its number, and which second of its movement comes first.
+type Shot = (f64, f64, u64, f64);
 
 fn rounded(number: f64, digits: i32) -> f64 {
     let scale = 10f64.powi(digits);
     (number * scale).round() / scale
 }
 
-fn shots_of(pieces: &[f64], stretches: &[Vec<Cut>], cameras: &HashMap<u64, &str>) -> Vec<(f64, f64, String)> {
-    let ends = std::iter::once(0.0).chain(pieces.iter().scan(0.0, |at, piece| { *at += piece; Some(*at) })).collect();
-    let left: Vec<usize> = (0..stretches.len()).filter(|&one| stretches[one].first().is_some_and(|cut| cut.0 < 0.03)).collect();
-    let mut order = Order { ends, stretches, best: Vec::new(), tries: 0 };
-    order.follow(0.0, &left, &[]);
-    order.best.iter().filter_map(|(from, to, camera)| Some((rounded(*from, 3), rounded(*to, 3), cameras.get(camera)?.to_string()))).collect()
+/// The shots with the names of the cameras' clips.
+fn shots_of(shots: &[Shot], cameras: &HashMap<u64, &str>) -> Vec<(f64, f64, String, f64)> {
+    shots.iter().filter_map(|&(from, to, camera, at)| Some((rounded(from, 4), rounded(to, 4), cameras.get(&camera)?.to_string(), rounded(at, 4)))).collect()
 }
 
 /// What the file of a scene says about one section.
@@ -171,12 +138,33 @@ fn shots_of(pieces: &[f64], stretches: &[Vec<Cut>], cameras: &HashMap<u64, &str>
 #[serde(default)]
 struct Staging {
     people: Vec<Said>,
-    cuts: Vec<Vec<Cut>>,
+    things: Vec<Said>,
+    shots: Vec<Shot>,
+    /// The number of a clip, and from when to when one does not see what it moves.
+    hidden: Vec<(u64, f64, f64)>,
+    /// The number of a clip, a second of it, and where who it moves is then.
+    stands: Vec<(u64, f64, [f64; 3])>,
     origin: Option<Vec<f64>>,
 }
 
 /// A clip: its name, something the window does not need, and how long each piece of it is.
 type Clip = (String, Value, Vec<f64>);
+
+/// The model that a clip is named after. The first vehicle of a recording is `polmav^0_0`, but `water_decal_01` is a model of its own.
+fn model_of(clip: &str, models: &HashMap<String, String>) -> String {
+    models.get(clip).or_else(|| models.get(pattern!(r"(\^\d+)?(_\d+)?$").replace(clip, "").as_ref())).cloned().unwrap_or_default()
+}
+
+/// The end of the name of a clip with the steering and the pedals of a drive. The way of the vehicle has the same name without it.
+const STEERS: &str = "_input";
+
+/// Clips that only steer get the model of the vehicle that they steer.
+fn drives(rows: &mut [(String, f64, String, String)]) {
+    let ways: HashMap<String, String> = rows.iter().filter(|row| row.2 == "thing" && !row.3.is_empty()).map(|row| (row.0.clone(), row.3.clone())).collect();
+    for row in rows.iter_mut().filter(|row| row.2 == "input") {
+        row.3 = row.0.strip_suffix(STEERS).and_then(|way| ways.get(way)).cloned().unwrap_or_default();
+    }
+}
 
 /// The scenes in clip dictionaries. A scene has sections (p1, p2 …), which are files of their own and play one after the other.
 fn scenes_of(paths: &[String], clips: &[Vec<Clip>], stagings: &HashMap<String, Staging>, cast: &Cast, models: &HashMap<String, String>) -> Vec<Value> {
@@ -197,20 +185,36 @@ fn scenes_of(paths: &[String], clips: &[Vec<Clip>], stagings: &HashMap<String, S
             let key = name.split_once('@').map_or("", |(_, rest)| rest).rsplit_once('.').map_or("", |(stem, _)| stem).to_lowercase();
             let staging = stagings.get(&key).unwrap_or(&nothing);
             let names: Vec<&str> = inside.iter().map(|clip| clip.0.as_str()).collect();
-            let cameras: HashMap<u64, &str> = names.iter().filter(|name| name.contains("camera")).map(|name| (number(name).into(), *name)).collect();
-            let bodies: Vec<&str> = names.iter().copied().filter(|name| !name.contains("camera") && !name.ends_with("_face")).collect();
+            // not all cameras of the scene are called so, and somebody in it can have a camera in their hand
+            let films = |name: &str| name.starts_with("rs_camera") || staging.shots.iter().any(|shot| shot.2 == u64::from(number(name)));
+            let cameras: HashMap<u64, &str> = names.iter().filter(|name| films(name)).map(|name| (number(name).into(), *name)).collect();
+            // `raul^1_s_gameflow_kill` is how Raul moves instead if the story went another way: only one of them is there at a time
+            let instead = |name: &str| pattern!(r"(?i)^(.+?)\^\d+_s_[a-z]").captures(name).is_some_and(|of| names.iter().any(|other| other.eq_ignore_ascii_case(&of[1])));
+            let bodies: Vec<&str> = names.iter().copied().filter(|name| !films(name) && !name.ends_with("_face") && !instead(name)).collect();
             let who = cast.of(&bodies, &staging.people);
-            let things: BTreeMap<&str, &String> = bodies.iter().filter(|name| !who.contains_key(**name)).filter_map(|name| Some((*name, models.get(&name.split('^').next()?.to_lowercase())?))).collect();
+            // the scene's file says which model a clip moves; where it does not, the clip may be called like one
+            let said: HashMap<u64, &String> = staging.things.iter().filter_map(|(clip, model)| Some((*clip, models.get(&model.to_lowercase())?))).collect();
+            let model = |name: &str| said.get(&u64::from(number(name))).copied().or_else(|| models.get(&name.split('^').next()?.to_lowercase()));
+            let things: BTreeMap<&str, &String> = bodies.iter().filter(|name| !who.contains_key(**name)).filter_map(|name| Some((*name, model(name)?))).collect();
+            let mut hidden: BTreeMap<&str, Vec<(f64, f64)>> = BTreeMap::new();
+            for name in who.keys().map(|name| &name[..]).chain(things.keys().copied()) {
+                let times: Vec<(f64, f64)> = staging.hidden.iter().filter(|(clip, ..)| *clip == u64::from(number(name))).map(|(_, from, to)| (rounded(*from, 4), rounded(*to, 4))).collect();
+                if let Some(name) = bodies.iter().find(|body| **body == name).filter(|_| !times.is_empty()) { hidden.insert(name, times); }
+            }
+            let stand = |name: &String| staging.stands.iter().find(|stand| stand.0 == u64::from(number(name))).map(|(_, second, [x, y, z])| (name.clone(), [*second, *x, *y, *z].map(|value| rounded(value, 4))));
+            let stands: BTreeMap<String, [f64; 4]> = who.keys().filter_map(stand).collect();
             let mut gone: Vec<&str> = bodies.iter().copied().filter(|name| !who.contains_key(*name) && !things.contains_key(name)).collect();
             gone.sort();
             let sum = |pieces: &Vec<f64>| pieces.iter().sum::<f64>();
             let pieces = inside.iter().map(|clip| &clip.2).fold(None::<&Vec<f64>>, |best, one| if best.is_none_or(|best| sum(one) > sum(best)) { Some(one) } else { best }).cloned().unwrap_or_default();
             let long = rounded(sum(&pieces), 2);
+            // cameras that film longer than there is something to see belong to other clips
+            let shots = if staging.shots.last().is_some_and(|last| last.1 > long + 0.05) { Vec::new() } else { shots_of(&staging.shots, &cameras) };
             whole += long;
             everybody.extend(who.values().cloned());
             let at = staging.origin.as_ref().and_then(|origin| origin.get(12..15)).map(|at| at.iter().map(|value| rounded(*value, 2)).collect::<Vec<_>>());
             json!({"p": part, "path": path, "long": long, "at": at, "cast": who.into_iter().collect::<Vec<_>>(), "props": things.into_iter().collect::<Vec<_>>(), "gone": gone,
-                   "shots": shots_of(&pieces, &staging.cuts, &cameras)})
+                   "hidden": hidden, "stands": stands, "shots": shots})
         }).collect();
         let mut everybody: Vec<String> = everybody.into_iter().collect();
         everybody.sort();
@@ -276,19 +280,21 @@ impl Manager {
         Ok(models)
     }
 
-    /// The clips of a clip dictionary (name, seconds, what it moves, the model of a thing), and the animals it is for.
+    /// The clips of a clip dictionary (name, seconds, what it moves, the model of a thing or of the vehicle that it steers), and the
+    /// animals it is for.
     pub fn clips(&self, path: &str) -> Result<Value> {
         #[derive(serde::Deserialize)]
         struct Moves { clips: Vec<(String, f64, String, Value)>, animals: Vec<String> }
         let said: Moves = serde_json::from_slice(&self.ask_engine("moves", json!({"path": path}))?)?;
-        let models = if said.clips.iter().any(|clip| clip.2 == "thing") { self.models_by_name()? } else { Default::default() };
+        let models = if said.clips.iter().any(|clip| ["thing", "surface"].contains(&clip.2.as_str())) { self.models_by_name()? } else { Default::default() };
         let lost = |value: &Value| !(value.is_null() || value == &json!(false) || value == &json!(0));
         let mut rows: Vec<(String, f64, String, String)> = said.clips.into_iter().map(|(name, long, moves, missing)| {
             let small = name.to_lowercase();
-            let bare = pattern!(r"(\^\d+)?(_\d+)?$").replace(&small, "").into_owned();
-            let model = if moves == "thing" { models.get(&bare).or_else(|| models.get(&small)).cloned().unwrap_or_default() } else { String::new() };
-            (name, long, if long > 0.0 && !lost(&missing) { moves } else { "gone".into() }, model)
+            let moves = if long > 0.0 && !lost(&missing) { moves } else { "gone".into() };
+            let model = if ["thing", "surface"].contains(&moves.as_str()) { model_of(&small, &models) } else { String::new() };
+            (name, long, moves, model)
         }).collect();
+        drives(&mut rows);
         rows.sort_by_cached_key(|clip| natural(&clip.0));
         let people = if said.animals.is_empty() { Default::default() } else { self.everyone()? };
         let animals: Vec<(String, u64)> = said.animals.into_iter().filter_map(|one| people.iter().find(|person| person.0 == one).map(|person| (one, person.2))).collect();
@@ -343,6 +349,18 @@ mod tests {
     use nyxara_manager::stage::*;
 
     #[test]
+    fn a_clip_finds_the_model_that_it_moves() {
+        let models: HashMap<String, String> = ["polmav", "water_decal", "water_decal_01"].iter().map(|name| (name.to_string(), format!("{name}.zdr"))).collect();
+        let found = |clip: &str| model_of(clip, &models);
+        // a model of just that name is meant, and not the one that it would be without its number
+        assert_eq!((found("polmav^0_0"), found("water_decal_01"), found("water_decal_02"), found("vehicle_0")), ("polmav.zdr".into(), "water_decal_01.zdr".into(), "water_decal.zdr".into(), String::new()));
+        let row = |name: &str, moves: &str, model: &str| (name.to_string(), 1.0, moves.to_string(), model.to_string());
+        let mut rows = [row("polmav^0_0", "thing", "polmav.zdr"), row("polmav^0_0_input", "input", ""), row("vehicle_0", "thing", ""), row("vehicle_0_input", "input", ""), row("pad", "input", "")];
+        drives(&mut rows);
+        assert_eq!(rows.each_ref().map(|row| row.3.as_str()), ["polmav.zdr", "polmav.zdr", "", "", ""]);
+    }
+
+    #[test]
     fn numbers_are_the_game_s() {
         assert_eq!([number("adder"), number("Adder"), number("")], [0xB779_A091, 0xB779_A091, 0]);
     }
@@ -355,11 +373,30 @@ mod tests {
     }
 
     #[test]
-    fn stretches_are_put_in_the_order_that_fits() {
-        // the second stretch has to come first: only then do all changes meet the ends of pieces
-        let stretches = [vec![(0.0, 3.0, 1)], vec![(0.0, 1.0, 2), (1.0, 2.0, 1)]];
-        let shots = shots_of(&[1.0, 1.0, 3.0], &stretches, &HashMap::from([(1, "camera_a"), (2, "camera_b")]));
-        assert_eq!(shots, [(0.0, 1.0, "camera_b".into()), (1.0, 2.0, "camera_a".into()), (2.0, 5.0, "camera_a".into())]);
+    fn a_scene_shows_what_its_file_says() {
+        let said = |clip: &str, model: &str| (u64::from(number(clip)), model.to_string());
+        let staging = Staging {
+            people: vec![said("lucia", "player_story000_00")],
+            things: vec![said("ib_cellphone", "prop_phone_01a"), said("prop_bag", "a_model_that_is_not_there")],
+            shots: vec![(0.0, 1.0, number("rs_camera_2").into(), 0.0), (1.0, 3.0, number("rs_camera_1").into(), 0.5), (3.0, 4.0, number("jump_hood").into(), 0.0)],
+            hidden: vec![(number("ib_cellphone").into(), 0.0, 1.25)],
+            stands: vec![(number("lucia").into(), 1.5, [3.0, 4.0, 0.25]), (number("ib_cellphone").into(), 0.0, [1.0, 0.0, 0.0])],
+            origin: None,
+        };
+        let names = ["lucia", "lucia_face", "ib_cellphone", "prop_bag", "prop_camera_01a", "nobody", "rs_camera_1", "rs_camera_2", "jump_hood", "Lucia^1_s_gameflow_taxi", "jason^1_s_gameflow_taxi"];
+        let clips: Vec<Clip> = names.iter().map(|name| (name.to_string(), Value::Null, vec![1.0, 3.0])).collect();
+        let models = ["prop_phone_01a", "prop_bag", "prop_camera_01a"].map(|name| (name.to_string(), format!("x/{name}.zdr"))).into();
+        let people: Vec<Person> = vec![("player_story000_00".into(), 1, 0, None, None)];
+        let scenes = scenes_of(&["a.rpf/cin@test_p1_t01.zcd".into()], &[clips], &HashMap::from([("test_p1_t01".to_string(), staging)]), &Cast::new(&people), &models);
+        let section = &scenes[0]["sections"][0];
+        assert_eq!((&scenes[0]["n"], &section["p"], &section["long"]), (&json!("test"), &json!("p1_t01"), &json!(4.0)));
+        assert_eq!(section["cast"], json!([["lucia", "player_story000_00"]]));
+        // a camera in somebody's hand is a thing, and what the file does not know goes by its name
+        assert_eq!(section["props"], json!([["ib_cellphone", "x/prop_phone_01a.zdr"], ["prop_bag", "x/prop_bag.zdr"], ["prop_camera_01a", "x/prop_camera_01a.zdr"]]));
+        assert_eq!((&section["gone"], &section["hidden"]), (&json!(["jason^1_s_gameflow_taxi", "nobody"]), &json!({"ib_cellphone": [[0.0, 1.25]]})));
+        // only people have a size of their own
+        assert_eq!(section["stands"], json!({"lucia": [1.5, 3.0, 4.0, 0.25]}));
+        assert_eq!(section["shots"], json!([[0.0, 1.0, "rs_camera_2", 0.0], [1.0, 3.0, "rs_camera_1", 0.5], [3.0, 4.0, "jump_hood", 0.0]]));
     }
 
     #[test]
