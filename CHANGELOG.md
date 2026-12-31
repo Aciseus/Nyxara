@@ -1,45 +1,58 @@
-# <img src="logo.png" width="36" height="36" align="absmiddle" alt="Nyxara Logo" /> Changelog
-# v1.0.3 — Animation Viewer & Cutscene Fixes: (12-31-2026)
+# v1.0.3 — Animation Viewer & Cutscene Fixes, Clothes in Motion, Moving Signs, Screens & Water, Recorded Drives & Double Parts: (12-31-2026)
+
+### Additions
+- **Signs, Screens & Water:**
+  - **Neon Signs & LED Boards:** Neon signs, LED boards, and jukeboxes now light up and change as in the game.
+  - **Screens:** The pictures on screens now move.
+  - **Water & Conveyor Belts:** Waterfalls and other running water now flow, and conveyor belts now run.
+- **Recorded Drives:**
+  - **Steering Clips:** Clips with the steering and pedals of a vehicle, whose names end in `_input`, now play the drive that they belong to.
+- **Cutscenes:**
+  - **Missing Things:** Added about 3,000 things that were missing, such as those held in hands.
+  - **Missing Characters:** Added Kat and Wax, who were missing because their names are so short.
+  - **Next Section:** The next section is now loaded ahead, so the picture no longer goes away between two sections.
+- **Clearer Messages:**
+  - **Clips That Cannot Be Shown:** Nyxara now says why, such as for clips that only hold values for the game.
+  - **Older Nyxara Still Open:** Starting Nyxara while another version is open only brought the other one up. Nyxara now says which version is still open, and where it is.
+  - **Translations:** Added English, Spanish, and Russian texts for the new messages about clips.
+
 ### Fixed
-- **Clothes in Animations:** Fixed shirts, hems, shorts, trousers, and skirts tearing into long points or folding up while an animation or a cutscene plays.
-- **Skin Through Clothes:** Fixed arms, bellies, and waistbands coming through shirts and sleeves while a character moves.
-- **Arms:** Fixed the gap between the sleeves and the forearms of Jason, Lucia, and three other characters.
-- **Folded Bodies:** Fixed characters folding up with clips that only add to another movement, such as the effort in the gym.
-- **Moving Objects:** Fixed wheels, fans, and signs standing still while their clip plays, and their parts lying in the wrong place in the 3D view.
-- **Double Parts:** Fixed objects showing a part twice, once moving and once standing still, such as the wheel of the wind pump and the stripes of the barber pole. The second one is how the object looks when it is damaged.
-- **Helper Shapes:** Fixed plain shapes in the 3D view that the game never shows, such as those in buildings, signs, and pools.
-- **Ferris Wheel:** Fixed the Ferris wheel not showing, because it has more pieces than Nyxara allowed.
-- **Object Clips:** Fixed clips of map objects showing a length of up to nine hours and not moving.
-- **“Nothing in this clip moves a body”:** Fixed this message for about 3,000 clips that can be shown:
-  - **Signs, Screens & Water:** Neon signs, LED boards, screens, conveyor belts, and waterfalls now play. Their light and pictures run over the model as in the game.
-  - **Recorded Drives:** Clips with the steering and pedals of a vehicle, whose names end in `_input`, now play the drive that they belong to.
-  - **Clearer Messages:** Clips that cannot be shown now say why, such as those that only hold values for the game.
-- **Missing Clips:** Fixed clips with very short names, such as `0` or `-90`, missing from the list.
-- **Missing Characters:** Fixed Kat and Wax missing from cutscenes, because their names are so short.
-- **Clips With the Same Name:** Fixed the first one always playing. They now have names of their own, such as `from_standing@lw_to_lw/idle_transition`.
-- **Jerky Movement:** Fixed cutscenes showing only half of the game's 60 pictures a second.
-- **Wrong Pictures:** Fixed bodies twisting for a moment in cutscenes where a recording of the game has a single wrong picture.
+- **Clothes & Bodies in Motion:**
+  - **Clothes:** Fixed shirts, hems, shorts, trousers, and skirts tearing into long points or folding up.
+  - **Skin Through Clothes:** Fixed arms, bellies, and waistbands coming through shirts and sleeves while a character moves.
+  - **Arms:** Fixed the gap between the sleeves and the forearms of Jason, Lucia, and three other characters.
+  - **Folded Bodies:** Fixed characters folding up with clips that only add to another movement, such as the effort in the gym.
+- **Moving Objects:**
+  - **Double Parts:** Fixed objects showing a part twice, once moving and once standing still, such as the wheel of the wind pump and the stripes of the barber pole. The second one is how the object looks when it is damaged.
+  - **Parts Standing Still:** Fixed wheels, fans, and signs standing still while their clip plays, and their parts lying in the wrong place.
+  - **Helper Shapes:** Fixed plain shapes that the game never shows, such as those in buildings, signs, and pools.
+  - **Ferris Wheel:** Fixed the Ferris wheel not showing, because it has more pieces than Nyxara allowed.
+- **Animations:**
+  - **Nothing in This Clip Moves a Body:** Fixed this message appearing for about 3,000 clips that can be shown, such as those of signs, water, and recorded drives.
+  - **Clip Lengths:** Fixed clips of map objects showing a length of up to nine hours and not moving.
+  - **Missing Clips:** Fixed clips with very short names, such as `0` or `-90`, missing from the list.
+  - **Clips With the Same Name:** Fixed the first one always playing. They now have names of their own, such as `from_standing@lw_to_lw/idle_transition`.
 - **Cutscenes:**
   - **Places & Sizes:** Fixed Jason, Lucia, and most other characters standing beside where they belong, from a few centimetres to several metres. They now have their real height and place, so they sit on their chairs, and hold their phones, mugs, and weapons.
   - **Camera Cuts:** Fixed bodies and cameras sliding from one shot into the next, and cameras starting again from the beginning after a cut.
   - **Cameras:** Fixed cameras playing in the wrong order or missing, a camera held by a character being taken for the camera of the scene, and the view angle changing in steps.
+  - **Jerky Movement:** Fixed cutscenes showing only half of the game's 60 pictures a second.
+  - **Wrong Pictures:** Fixed bodies twisting for a moment where a recording of the game has a single wrong picture.
   - **Doubles:** Fixed the same character standing in a scene twice.
-  - **Hidden Things:** Characters and things are no longer seen while the game hides them.
-  - **Missing Things:** Added about 3,000 things that were missing, such as those held in hands.
-  - **Between Sections:** Fixed the picture going away between two sections. The next one is loaded ahead.
+  - **Hidden Things:** Fixed characters and things being seen while the game hides them.
   - **Crash:** Fixed an error when a cutscene was drawn before its first camera was there.
-- **Older Nyxara Still Open:** Starting Nyxara while another version is open only brought the other one up. Nyxara now says which version is still open, and where it is.
+
 ### Improved
-- **Exports:** Models saved with a clip that is playing have the same corrections, and the exact times of the game.
+- **Exports:**
+  - *Save as glTF* with a clip that is playing now has the same corrections as the 3D view.
+  - Saved movements now have the exact times of the game.
+
 ### Changed
 - Updated the application version to **v1.0.3**.
-- Nyxara reads the list of cutscenes once more when *Cutscenes* is opened for the first time.
-### Known Limits & Unfinished Work
-- **Skirts & Deep Bends:** The game moves skirts and some small bones of clothes and muscles by itself, and no clip has these movements. Skin can still show through in places, such as a calf at the hem of a long, tight dress.
-- **Faces:** Faces do not move yet.
-- **Televisions:** Many clips of televisions move the picture of a broken screen, which the model of the television does not have. The screen stands still there, and Nyxara says so.
-- **Not Shown:** About 750 characters and things of the cutscenes, mostly weapons, have a model without a known name. They are listed under *Not shown*.
+- The first look at *Cutscenes* after the update takes longer, because the list of cutscenes is read once more.
+
 ---
+
 # v1.0.2 — Rebuilt in Rust & Tauri, Real Materials, Hair & Fur, Bulk Export & WinError 5 Fixes: (12-28-2026)
 ### Additions
 - **3D View:**
