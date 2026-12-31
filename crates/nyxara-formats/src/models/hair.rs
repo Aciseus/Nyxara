@@ -488,7 +488,7 @@ pub fn grow(name: &str, all: &[Strands], middle: Option<[f32; 3]>, dye: &Dye, he
 
 /// A drawable of one shape that looks like hair.
 fn drawn(name: &str, geometry: Geometry) -> Drawable {
-    Drawable { geometries: vec![geometry], diffuse: vec![None], bump: vec![None], shine: Vec::new(), clear: Vec::new(), finish: Vec::new(), more: vec![Some(HAIRS)], bones: Vec::new(), name: name.to_string() }
+    Drawable { geometries: vec![geometry], diffuse: vec![None], bump: vec![None], shine: Vec::new(), clear: Vec::new(), finish: Vec::new(), more: vec![Some(HAIRS)], bones: Vec::new(), name: name.to_string(), ..Default::default() }
 }
 
 /// A ribbon for each hair.
