@@ -18,6 +18,7 @@ pub use gltf::{glb, glb_with, lines, scene, upright, BoneMove, Extras, Move, Pla
 pub use people::{face_albedos, join, kit_albedo, part_albedo, part_stem, FACE_ROOT};
 pub use search::{member_names, members};
 pub use shaders::{maps, settle_terrain, shader_names, shader_textures};
+pub use skeleton::hang;
 
 use meshlets::Meshlets;
 use nyxara_core::error::{ensure, Context, Result};
@@ -53,6 +54,9 @@ pub struct Geometry {
     /// for a shape that does not bend.
     pub weights: Vec<[u8; 8]>,
     pub joints: Vec<[u16; 8]>,
+    /// The bone that a shape hangs on that does not bend, such as a blade of a fan. Its places count from there: `hang` puts
+    /// it where it is.
+    pub holder: Option<u16>,
     pub morphs: Vec<Morph>,
 }
 
@@ -64,6 +68,9 @@ pub struct Bone {
     /// The matrix from the model's space to the bone's, column by column. In the game's files the fourth row means nothing.
     pub inverse_bind: [f32; 16],
     pub parent: Option<usize>,
+    /// The hash of the bone of the body that this one belongs to, 0 if it is none of a piece of clothing. Its matrix counts
+    /// from there and not from the model, and if it has no parent, so does its place.
+    pub under: u32,
     /// The place in the parent's space, as the game counts it: a quaternion with w last, and x, y, z with z up.
     pub scale: [f32; 3],
     pub rotation: [f32; 4],
@@ -74,7 +81,7 @@ impl Bone {
     /// A bone that is known by its hash only, in the middle of the model.
     pub fn unknown(hash: u32) -> Bone {
         let inverse_bind = std::array::from_fn(|at| if at % 5 == 0 { 1.0 } else { 0.0 });
-        Bone { hash, name: String::new(), inverse_bind, parent: None, scale: [1.0; 3], rotation: [0.0, 0.0, 0.0, 1.0], translation: [0.0; 3] }
+        Bone { hash, name: String::new(), inverse_bind, parent: None, under: 0, scale: [1.0; 3], rotation: [0.0, 0.0, 0.0, 1.0], translation: [0.0; 3] }
     }
 }
 
@@ -105,6 +112,17 @@ pub struct More {
     pub through: f32,
     /// Red, green and blue of its own light, and how many times brighter than white that is.
     pub glow: Option<([f32; 3], f32)>,
+}
+
+/// The pictures of a surface that shines by itself, such as a neon sign. A clip can move one of them over the surface.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Glow {
+    /// The texture with its light.
+    pub light: u64,
+    /// The texture that says which of it is lit now, if there is one: that is what a clip moves then, and not the light.
+    pub lit: Option<u64>,
+    /// Where the one that a clip moves lies: 0 is as the colours do, and 1 to 3 are the geometry's `sheets`.
+    pub set: usize,
 }
 
 /// How the surfaces of a shader are drawn.
@@ -148,6 +166,10 @@ pub struct Drawable {
     pub finish: Vec<Option<Finish>>,
     /// Of each shader, what else there is to say. The list may be shorter, or empty.
     pub more: Vec<Option<More>>,
+    /// Of each shader, the pictures of its own light. The list may be shorter, or empty.
+    pub glows: Vec<Option<Glow>>,
+    /// The game does not show it on a whole object: see `spare`.
+    pub spare: bool,
 }
 
 impl Drawable {
@@ -168,6 +190,9 @@ impl Drawable {
         let more = self.more.get(shader).copied().flatten();
         self.more.resize(new, None);
         self.more.push(more);
+        let glow = self.glows.get(shader).copied().flatten();
+        self.glows.resize(new, None);
+        self.glows.push(glow);
         new
     }
 }
@@ -201,6 +226,7 @@ impl Geometry {
             tints: of(&self.tints, &kept),
             weights: of(&self.weights, &kept),
             joints: of(&self.joints, &kept),
+            holder: self.holder,
             morphs: self.morphs.iter().map(|morph| {
                 let mut moves: Vec<(u32, [f32; 3])> = morph.moves.iter().filter_map(|(at, way)| new_of.get(*at as usize).filter(|new| **new != u32::MAX).map(|new| (*new, *way))).collect();
                 moves.sort_unstable_by_key(|one| one.0);
@@ -219,6 +245,20 @@ pub fn open(bytes: &[u8], first: usize) -> Result<Resource<'_>> {
 pub fn drawables(bytes: &[u8], first: usize) -> Result<Vec<Drawable>> {
     let file = open(bytes, first)?;
     search(&file).iter().map(|found| drawable(&file, found)).collect()
+}
+
+/// Whether the drawable at `at` is not to be seen on a whole object. It has the shaders of the first drawable then, and is either
+/// how the object looks when it is broken, which its name says, or a coarse shape that is drawn at no time, for something else.
+fn spare(file: &Resource, at: usize) -> bool {
+    let damaged = || file.near(at + 0xC0).is_some_and(|name| file.bytes[name..file.first].starts_with(b"damaged\0"));
+    // when each of the four levels of detail is drawn, as in `shaders.rs`
+    let never = || file.get::<[u32; 4]>(at + 0x80).is_ok_and(|passes| passes == [0; 4]);
+    file.near(at + 0x10).is_none() && (damaged() || never())
+}
+
+/// Leaves out what the game does not show on a whole object. The drawables stay, so that the others keep their numbers.
+pub fn whole(drawables: &mut [Drawable]) {
+    drawables.iter_mut().filter(|drawable| drawable.spare).for_each(|drawable| drawable.geometries.clear());
 }
 
 fn drawable(file: &Resource, found: &Found) -> Result<Drawable> {
@@ -241,6 +281,7 @@ fn drawable(file: &Resource, found: &Found) -> Result<Drawable> {
                 geometry.joints.clear();
                 geometry.weights.clear();
             }
+            geometry.holder = skeleton::holder(file, model.at, &bones);
             geometries.push(geometry);
         }
     }
@@ -253,10 +294,12 @@ fn drawable(file: &Resource, found: &Found) -> Result<Drawable> {
     }
     let shaders = shaders::read(file, found.shaders);
     Ok(Drawable {
+        spare: spare(file, found.at),
         geometries,
         diffuse: shaders.iter().map(shaders::Shader::colours).collect(),
         bump: shaders.iter().map(shaders::Shader::normals).collect(),
         clear: shaders.iter().map(shaders::Shader::drawn).collect(),
+        glows: shaders.iter().map(shaders::Shader::glow).collect(),
         bones,
         ..Default::default()
     })
