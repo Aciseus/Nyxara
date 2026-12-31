@@ -255,10 +255,13 @@ export const readGlb = (buffer?: any) => {
                 : [pbr.metallicFactor === undefined ? 1 : pbr.metallicFactor, pbr.roughnessFactor === undefined ? 1 : pbr.roughnessFactor],
             name: n.name || json.meshes[n.mesh].name || 'Part ' + (parts.length + 1),
             sub: k,
+            shader: +(/_shader(\d+)/.exec(mat.name || '')?.[1] ?? -1),
             m,
             place: get(p.attributes.POSITION, true).data,
             normal: p.attributes.NORMAL !== undefined ? get(p.attributes.NORMAL, true).data : null,
             uv: p.attributes.TEXCOORD_0 !== undefined ? get(p.attributes.TEXCOORD_0, true).data : null,
+            glow: mat.extras?.nyxara?.glow,
+            uv1: mat.extras?.nyxara?.glow ? extra(p, 'TEXCOORD_1') : null,
             index: p.indices !== undefined ? get(p.indices, false).data : null,
             paint: (pbr.baseColorFactor || [1, 1, 1, 1]).map((x, k) => (k < 3 ? Math.max(x, 0) ** (1 / 2.2) : x)),
             img: of(pbr.baseColorTexture),
@@ -277,7 +280,7 @@ export const readGlb = (buffer?: any) => {
 };
 /* Bones lie in a small picture, three texels (the rows of a matrix) for each. */
 export const V_SHADER =
-  'precision highp float;attribute vec3 place;attribute vec3 normal;attribute vec2 uv;attribute vec4 j0;attribute vec4 w0;attribute vec4 j1;attribute vec4 w1;attribute vec3 tint;varying vec3 hue;uniform mat4 view;uniform mat4 here;uniform float skin;uniform highp sampler2D bones;varying vec3 n;varying vec3 p;varying vec2 t;vec4 row(float b,float r){return texture2D(bones,vec2((r+.5)/3.,(b+.5)/skin));}vec4 mix8(float r){return w0.x*row(j0.x,r)+w0.y*row(j0.y,r)+w0.z*row(j0.z,r)+w0.w*row(j0.w,r)+w1.x*row(j1.x,r)+w1.y*row(j1.y,r)+w1.z*row(j1.z,r)+w1.w*row(j1.w,r);}void main(){vec4 w=here*vec4(place,1.);n=mat3(here)*normal;if(skin>.5){vec4 a=mix8(0.),b=mix8(1.),c=mix8(2.),v=vec4(place,1.);float k=max(dot(w0,vec4(1.))+dot(w1,vec4(1.)),.001);w=vec4(dot(a,v)/k,dot(b,v)/k,dot(c,v)/k,1.);n=vec3(dot(a.xyz,normal),dot(b.xyz,normal),dot(c.xyz,normal));}p=w.xyz;t=uv;hue=tint;gl_Position=view*w;}';
+  'precision highp float;attribute vec3 place;attribute vec3 normal;attribute vec2 uv;attribute vec4 j0;attribute vec4 w0;attribute vec4 j1;attribute vec4 w1;attribute vec3 tint;varying vec3 hue;uniform mat4 view;uniform mat4 here;uniform float skin;uniform highp sampler2D bones;uniform vec2 slide;uniform vec2 flow;attribute vec2 uv1;varying vec2 g;varying vec3 n;varying vec3 p;varying vec2 t;vec4 row(float b,float r){return texture2D(bones,vec2((r+.5)/3.,(b+.5)/skin));}vec4 mix8(float r){return w0.x*row(j0.x,r)+w0.y*row(j0.y,r)+w0.z*row(j0.z,r)+w0.w*row(j0.w,r)+w1.x*row(j1.x,r)+w1.y*row(j1.y,r)+w1.z*row(j1.z,r)+w1.w*row(j1.w,r);}void main(){vec4 w=here*vec4(place,1.);n=mat3(here)*normal;if(skin>.5){vec4 a=mix8(0.),b=mix8(1.),c=mix8(2.),v=vec4(place,1.);float k=max(dot(w0,vec4(1.))+dot(w1,vec4(1.)),.001);w=vec4(dot(a,v)/k,dot(b,v)/k,dot(c,v)/k,1.);n=vec3(dot(a.xyz,normal),dot(b.xyz,normal),dot(c.xyz,normal));}p=w.xyz;t=uv+slide;g=uv1+flow;hue=tint;gl_Position=view*w;}';
 /* The side a picture may have at most, so that all of them together fit into `room` bytes of the graphics card. */
 export const sideFor = (pictures: any[], most: number, room = 2 ** 31) => {
   const bytes = (side: number) =>
@@ -294,7 +297,8 @@ export const sideFor = (pictures: any[], most: number, room = 2 ** 31) => {
    so that what is not there gives the edges no rim; that is taken back here.
    `bumps` says in red and green how far the surface leans along the picture's x and down its y, or up its y if `bumpy` is 2. Which
    way these two go on the surface is seen from how the place and the place in the picture change from one point of the screen to the
-   next. At the edge of what is seen, nothing leans further away than the surface itself: it would light up there. */
+   next. At the edge of what is seen, nothing leans further away than the surface itself: it would light up there.
+   `light` is what a surface shines by itself while a clip moves that, and `lit` which of it if there is a picture for that. */
 export const F_SHADER = `#extension GL_OES_standard_derivatives : enable
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -303,6 +307,7 @@ precision mediump float;
 #endif
 varying vec3 n;varying vec3 p;varying vec2 t;varying vec3 hue;
 uniform sampler2D picture;uniform sampler2D shine;uniform sampler2D bumps;uniform float bumpy;uniform float has;uniform float shines;uniform vec2 matter;uniform float tinted;uniform float cut;uniform float sheer;uniform vec4 paint;uniform vec3 eye;uniform float look;
+varying vec2 g;uniform sampler2D light;uniform sampler2D lit;uniform float glows;
 vec3 leaning(vec3 k,vec3 e){
 #ifdef GL_OES_standard_derivatives
   vec2 far=(texture2D(bumps,t).rg*2.-1.)*vec2(1.,bumpy>1.5?-1.:1.),right=dFdx(t),up=dFdy(t);
@@ -333,78 +338,135 @@ void main(){
     float light=mix(.09,.6,smoothstep(-.4-.6*r,.6+.4*r,v.y))+mix(.3,2.4,g)*pow(max(dot(v,one),0.),mix(2.,80.,g))+mix(.12,1.1,g)*pow(max(dot(v,two),0.),mix(2.,60.,g));
     o=o*(1.-m)+f*light;
   }
+  if(glows>1.5)o+=2.*pow(texture2D(light,t).rgb*texture2D(lit,g).rgb,vec3(2.2));else if(glows>.5)o+=2.*pow(texture2D(light,g).rgb,vec3(2.2));
   gl_FragColor=vec4(pow(o,vec3(1./2.2)),seen);
 }`;
 
-/* How a body moves (NXA1): 30 pictures a second, turns and places for each bone that moves. */
+/* How a body moves (NXA2): pieces that follow each other, one for each camera of a scene, and turns and places for each bone that moves.
+   What stays the same in all pictures is there once. */
 export const readMotion = (buffer?: any) => {
   const v = new DataView(buffer);
-  if (buffer.byteLength < 20 || v.getUint32(0, true) !== 0x3141584e) throw new Error('This is not a movement.');
-  const n = v.getUint32(4, true),
-    fps = v.getFloat32(8, true),
-    count = v.getUint32(12, true),
+  if (buffer.byteLength < 16 || v.getUint32(0, true) !== 0x3241584e) throw new Error('This is not a movement.');
+  const pieces: any[] = [],
+    count = v.getUint32(8, true),
     bones = new Map();
-  let at = 20;
+  let at = 16,
+    n = 0;
+  for (let i = v.getUint32(4, true); i > 0; i -= 1) {
+    const one = {
+      from: v.getFloat32(at, true),
+      long: v.getFloat32(at + 4, true),
+      rate: v.getFloat32(at + 8, true),
+      n: v.getUint32(at + 12, true),
+      first: n,
+    };
+    pieces.push(one);
+    n += one.n;
+    at += 16;
+  }
   for (let i = 0; i < count; i += 1) {
     const id = v.getUint32(at, true),
       has = v.getUint32(at + 4, true),
       b: any = {};
     at += 8;
     if (has & 1) {
-      b.r = new Int16Array(buffer, at, 4 * n);
-      at += 8 * n;
+      const all = 4 * (has & 4 ? 1 : n);
+      b.r = id ? new Int16Array(buffer, at, all) : new Float32Array(buffer, at, all);
+      at += b.r.byteLength;
     }
     if (has & 2) {
-      b.t = new Float32Array(buffer, at, 3 * n);
-      at += 12 * n;
+      b.t = new Float32Array(buffer, at, 3 * (has & 8 ? 1 : n));
+      at += b.t.byteLength;
     }
     bones.set(id, b);
   }
+  /* How far the pictures of a surface have gone, by the number of its shader. */
+  const slides = new Map();
+  for (let i = at < buffer.byteLength ? v.getUint32(at, true) : 0, o = at + 4; i > 0; i -= 1, o += 4 + 8 * n)
+    slides.set(v.getUint32(o, true), new Float32Array(buffer, o + 4, 2 * n));
+  const last = pieces[pieces.length - 1];
   return {
     n,
-    fps,
+    pieces,
     bones,
-    long: n > 1 ? (n - 1) / fps : 0,
+    slides,
+    long: last ? last.from + last.long : 0,
   };
 };
-/* Of movements that follow each other the one at a moment, the two pictures around it and how far it is between them. */
+/* A clip that is a single picture is shown for a moment. */
+export const longOf = (m: any) => Math.max(m.long, 1 / 30);
+/* Of movements that follow each other the one at a moment, the two pictures around it and how far it is between them. Both are of the same
+   piece: where the camera changes, everybody is somewhere else at once. After the end it stays at the last picture. */
 export const momentOf = (moves?: any, at?: any) => {
-  let m = null,
+  if (!moves || !moves.length) return null;
+  let m = moves[0],
     left = at;
-  for (const one of moves || []) {
-    const l = Math.max(one.long, 1 / one.fps);
-    m = one;
-    if (left < l) break;
-    left -= l;
+  for (let c = 1; c < moves.length && left >= longOf(m); c += 1) {
+    left -= longOf(m);
+    m = moves[c];
   }
-  if (!m) return null;
-  const f = Math.min(Math.max(0, left * m.fps), m.n - 1),
-    i = Math.floor(f);
+  let p = m.pieces[0];
+  for (const one of m.pieces) {
+    if (left < one.from - 1e-4) break;
+    p = one;
+  }
+  const f = Math.min(Math.max(0, left - p.from), p.long) * p.rate,
+    i = Math.min(Math.floor(f + 1e-4), p.n - 1),
+    j = Math.min(i + 1, p.n - 1),
+    wide = Math.min(1, p.long * p.rate - i); // the last picture may come sooner than the others
   return {
     m,
-    i,
-    j: Math.min(i + 1, m.n - 1),
-    k: f - i,
+    i: p.first + i,
+    j: p.first + j,
+    k: j > i && wide > 1e-4 ? Math.min(1, Math.max(0, f - i) / wide) : 0,
   };
 };
 export const turnAt = (x: any, { i, j, k }: any) => {
-  const p = i * 4,
-    q = j * 4,
+  const one = x.length === 4,
+    p = one ? 0 : i * 4,
+    q = one ? 0 : j * 4,
     s = x[p] * x[q] + x[p + 1] * x[q + 1] + x[p + 2] * x[q + 2] + x[p + 3] * x[q + 3] < 0 ? -k : k,
     r = [0, 1, 2, 3].map((c) => x[p + c] * (1 - k) + x[q + c] * s),
     l = Math.hypot(r[0], r[1], r[2], r[3]) || 1;
   return r.map((c) => c / l);
 };
-export const spotAt = (x: any, { i, j, k }: any) => [0, 1, 2].map((c) => x[i * 3 + c] * (1 - k) + x[j * 3 + c] * k);
-/* Bone 0 of a movement is where the whole body, thing or camera is. */
-export const placeOf = (now?: any) => {
+export const spotAt = (x: any, { i, j, k }: any) =>
+  x.length === 3 ? [x[0], x[1], x[2]] : [0, 1, 2].map((c) => x[i * 3 + c] * (1 - k) + x[j * 3 + c] * k);
+/* Some movements do not say how a body stands but what comes on top of that, such as an effort. All their turns are next to none, also those of
+   bones that are turned far when the body is at rest. */
+export const isAdded = (m: any, bones: any[]) => {
+  const far = bones.map((b) => [b, m.bones.get(b.id)]).filter(([b, a]) => a?.r && Math.abs(b.r[3]) < 0.97);
+  return far.length > 4 && far.filter(([, a]) => Math.abs(a.r[3]) > 0.99 * 32767).length > 0.85 * far.length;
+};
+/* One turn after another. */
+export const turnOn = ([a, b, c, d]: any, [x, y, z, w]: any) => [
+  d * x + a * w + b * z - c * y,
+  d * y - a * z + b * w + c * x,
+  d * z + a * y - b * x + c * w,
+  d * w - a * x - b * y - c * z,
+];
+/* Bone 0 of a movement is where the whole body, thing or camera is. Who is taller than the usual size also goes farther. */
+export const placeOf = (now?: any, size = 1) => {
   const b = now && now.m.bones.get(0);
   return b
     ? M4.node({
         rotation: b.r && turnAt(b.r, now),
-        translation: b.t && spotAt(b.t, now),
+        translation: b.t && spotAt(b.t, now).map((v) => v * size),
+        scale: size !== 1 && [size, size, size],
       })
     : null;
+};
+/* How tall somebody in a scene is. People's movements are made for the usual size, and the game makes everybody as tall as they are. The scene says
+   where they are at one second of their movement: that place is as many times as far from the middle as they are taller. */
+export const sizeOf = (m?: any, stand?: any) => {
+  const b = stand && m.bones.get(0);
+  if (!b || !b.t) return 1;
+  const at = spotAt(b.t, momentOf([m], stand[0])),
+    is = [stand[1], stand[3], -stand[2]],
+    far = Math.hypot(...at),
+    size = at.reduce((sum, v, c) => sum + v * is[c], 0) / (far * far || 1),
+    off = Math.hypot(...at.map((v, c) => v * size - is[c]));
+  return far > 0.05 && off < 0.05 && size > 0.5 && size < 1.5 ? Math.round(size * 1000) / 1000 : 1;
 };
 /* Hair is grown from strands and has no picture; the game chooses its colour while it draws. */
 export const HAIR = /(^|_)(hair(?!accs)|beard|brows|lashes|mustache|stubble|bodyhair|chesthair)/;
@@ -517,11 +579,11 @@ export class Model3D extends Component<any, any> {
         if (!r.ok) throw new Error('This movement could not be read.');
         const m = readMotion(await r.arrayBuffer());
         if (this.over || list !== this.props.motion) return;
-        if (m.bones.size) all.push(m);
+        if (m.bones.size || m.slides.size) all.push(m);
       }
-      if (!all.length) throw new Error('Nothing in this clip moves a body.');
+      if (!all.length) throw new Error('This clip only holds values for the game. Nothing in it can be seen.');
       this.moves = all;
-      this.long = all.reduce((a, m) => a + Math.max(m.long, 1 / m.fps), 0);
+      this.long = all.reduce((a, m) => a + longOf(m), 0);
       this.setState({
         move: '',
       });
@@ -575,7 +637,7 @@ export class Model3D extends Component<any, any> {
       n = skin.bones.length,
       out = skin.out || (skin.out = new Float32Array(12 * n)),
       W = skin.world || (skin.world = new Float32Array(16 * n)),
-      root = placeOf(now),
+      root = placeOf(now, skin.who?.size),
       mul = (o?: any, oi?: any, a?: any, ai?: any, b?: any) => {
         for (let c = 0; c < 4; c += 1)
           for (let r = 0; r < 3; r += 1)
@@ -583,6 +645,10 @@ export class Model3D extends Component<any, any> {
               a[ai + r] * b[c * 4] + a[ai + 4 + r] * b[c * 4 + 1] + a[ai + 8 + r] * b[c * 4 + 2] + (c === 3 ? a[ai + 12 + r] : 0);
       },
       J = new Float32Array(16);
+    if (now && skin.asked !== now.m) {
+      skin.asked = now.m;
+      skin.added = isAdded(now.m, skin.bones);
+    }
     for (const i of skin.order) {
       const b = skin.bones[i],
         a = now && now.m.bones.get(b.id);
@@ -593,12 +659,15 @@ export class Model3D extends Component<any, any> {
           translation: b.t,
           scale: b.s,
         }));
-      if (a)
+      if (a) {
+        const r = a.r && turnAt(a.r, now),
+          t = a.t && spotAt(a.t, now);
         here = M4.node({
-          rotation: a.r ? turnAt(a.r, now) : b.r,
-          translation: a.t ? spotAt(a.t, now) : b.t,
+          rotation: !r ? b.r : skin.added ? turnOn(b.r, r) : r,
+          translation: !t ? b.t : skin.added ? t.map((v, c) => v + b.t[c]) : t,
           scale: b.s,
         });
+      }
       if (b.up >= 0) mul(W, i * 16, W, b.up * 16, here);
       else if (root) mul(W, i * 16, root, 0, here);
       else W.set(here, i * 16);
@@ -606,6 +675,10 @@ export class Model3D extends Component<any, any> {
       for (let y = 0; y < 3; y += 1) for (let x = 0; x < 4; x += 1) out[i * 12 + y * 4 + x] = J[x * 4 + y];
     }
     return out;
+  }
+  /* Whether the scene does not show somebody or something now: a phone comes out of a pocket. */
+  hides(who?: any) {
+    return !!who && who.hidden.some(([from, to]) => this.at >= from - 1e-4 && this.at < to - 1e-4);
   }
   /* How far a body that moves alone has gone from where it stands without a movement: one looks at it, not at where it was. */
   gone() {
@@ -637,150 +710,225 @@ export class Model3D extends Component<any, any> {
     } else gl.bindTexture(gl.TEXTURE_2D, skin.tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 3, skin.bones.length, 0, gl.RGBA, gl.FLOAT, this.pose(skin));
   }
-  /* What the last model took of the graphics card. */
-  free() {
+  /* What the last model took of the graphics card, but for the pictures in `stay`. */
+  free(stay?: any) {
     const gl = this.gl;
     (this.parts || []).forEach((p) => {
-      ['place', 'normal', 'uv', 'index', 'hue', 'j0', 'w0', 'j1', 'w1'].forEach((k) => p[k] && gl.deleteBuffer(p[k]));
+      ['place', 'normal', 'uv', 'uv1', 'index', 'hue', 'j0', 'w0', 'j1', 'w1'].forEach((k) => p[k] && gl.deleteBuffer(p[k]));
     });
-    [...(this.pictures?.values() || []), ...(this.clears?.values() || [])].forEach((one) => one.tex && gl.deleteTexture(one.tex));
-    this.pictures = new Map();
-    this.clears = new Map();
+    ['pictures', 'clears'].forEach((kind) => {
+      const all = this[kind] || new Map();
+      this[kind] = new Map();
+      all.forEach((one, p) => {
+        if (one.tex && stay?.has(p)) this[kind].set(p, one);
+        else if (one.tex) gl.deleteTexture(one.tex);
+      });
+    });
+    this.due = new Set();
     (this.parts ? this.skins : []).forEach((k) => {
       if (k.tex) gl.deleteTexture(k.tex);
       k.tex = null;
     });
     this.parts = null;
   }
+  /* A file of a scene, asked for once and kept while this scene or the next needs it. Four are on their way at the same time. */
+  want(url?: any, how?: any) {
+    const files = (this.files ||= new Map());
+    if (!files.has(url)) {
+      const one = new Promise((ok, no) => {
+        (this.queue ||= []).push({
+          url,
+          go: async () => {
+            try {
+              const r = await fetch(at(url));
+              if (!r.ok) throw new Error('This part of the scene could not be read.');
+              ok(how(await r.arrayBuffer()));
+            } catch (e) {
+              files.delete(url);
+              no(e);
+            }
+          },
+        });
+      });
+      one.catch(() => 0);
+      files.set(url, one);
+      this.fetchMore();
+    }
+    return files.get(url);
+  }
+  fetchMore() {
+    this.busy ||= 0;
+    while (this.busy < 4 && this.queue.length && !this.over) {
+      this.busy += 1;
+      this.queue
+        .shift()
+        .go()
+        .then(() => {
+          this.busy -= 1;
+          this.fetchMore();
+        });
+    }
+  }
+  /* The files of a scene: the cameras and movements, which are small, then the models. */
+  ask(cast?: any) {
+    cast.shots.forEach((s) => this.want(s[2], readMotion));
+    cast.actors.forEach((a) => this.want(a.motion, readMotion));
+    cast.actors.forEach((a) => this.want(a.src, readGlb));
+  }
+  /* Files that neither of these scenes needs are given up. Those of the first one come first. */
+  keepFor(...casts: any[]) {
+    const all = casts.filter(Boolean).flatMap((c) => [...c.shots.map((s) => s[2]), ...c.actors.map((a) => a.motion), ...c.actors.map((a) => a.src)]),
+      place = new Map(all.reverse().map((url, i) => [url, all.length - i]));
+    this.queue = (this.queue || []).filter((one) => place.has(one.url)).sort((x, y) => place.get(x.url) - place.get(y.url));
+    (this.files || new Map()).forEach((_, url) => place.has(url) || this.files.delete(url));
+  }
   /* A scene: everybody and everything in it with their own movement, all by one clock, and the cameras that film it. */
   gather = async () => {
     const cast = this.props.cast,
       mark = (this.mark = (this.mark || 0) + 1),
-      late = () => this.over || mark !== this.mark;
+      late = () => this.over || mark !== this.mark,
+      // the scene goes on with its next section: what one sees stays until all that comes is there
+      on = !!this.scene && !this.still && this.scene.of === cast.of,
+      lost = [];
     cancelAnimationFrame(this.beat);
-    this.free();
-    this.scene = null;
-    this.moves = null;
-    this.at = 0;
-    this.touched = false;
-    this.raw = new Map([...(this.raw || [])].filter(([src]) => cast.actors.some((a) => a.src === src)));
-    const lost = [],
-      read = async (url?: any, how?: any) => {
-        const r = await fetch(at(url));
-        if (!r.ok) throw new Error('This part of the scene could not be read.');
-        return how(await r.arrayBuffer());
-      };
+    this.still = false;
+    this.keepFor(cast, this.props.after);
+    if (!on) {
+      this.free();
+      this.scene = null;
+      this.moves = null;
+      this.at = 0;
+      this.touched = false;
+    }
     this.setState({
-      note: 'Building the scene',
+      note: on ? '' : 'Building the scene',
       move: '',
-      at: 0,
       on: true,
-      cam: true,
       come: 0,
+      ...(on ? {} : { at: 0, cam: true }),
     });
-    if (!cast.actors.length)
+    if (!cast.actors.length) {
+      if (on) {
+        this.free();
+        this.scene = null;
+      }
       return this.setState({
         note: 'No model of this scene is in your game files.',
       });
+    }
     try {
-      // several files are on their way at once: the cameras and movements, which are small, then the models
-      const asked = new Map(),
-        queue = [],
-        want = (url?: any, how?: any) => {
-          if (!asked.has(url)) {
-            let ok, no;
-            asked.set(
-              url,
-              new Promise((a, b) => {
-                ok = a;
-                no = b;
-              }),
-            );
-            asked.get(url).catch(() => 0);
-            queue.push(() => read(url, how).then(ok, no));
-          }
-          return asked.get(url);
-        },
-        fetcher = async () => {
-          for (let one = queue.shift(); one && !late(); one = queue.shift()) await one();
-        };
-      cast.shots.forEach((s) => want(s[2], readMotion));
-      cast.actors.forEach((a) => want(a.motion, readMotion));
-      cast.actors.forEach((a) => this.raw.has(a.src) || want(a.src, readGlb));
-      for (let i = 0; i < 4; i += 1) fetcher();
-      const shots = [];
-      for (const [from, to, url] of cast.shots) {
-        const m = await want(url, readMotion).catch(() => null);
+      this.ask(cast);
+      const all = cast.actors.map((a) => Promise.all([this.want(a.motion, readMotion), this.want(a.src, readGlb)]).catch(() => null)),
+        shots = [];
+      for (const [from, to, url, start] of cast.shots) {
+        const m = await this.want(url, readMotion).catch(() => null);
         if (late()) return;
         if (m && m.bones.get(0) && m.bones.get(1))
           shots.push({
             from,
             to,
+            start: start || 0,
             m,
           });
+      }
+      if (on) {
+        let come = 0;
+        await Promise.all(
+          all.map((one) =>
+            one.then(() => {
+              come += 1;
+              if (!late()) this.setState({ come });
+            }),
+          ),
+        );
+        if (late()) return;
+        const stay = new Set();
+        for (const one of all) (await one)?.[1].forEach((p) => [p.img, p.shine, p.bump].forEach((x) => x && stay.add(x)));
+        this.still = true;
+        this.free(stay);
       }
       this.open();
       this.parts = [];
       this.skins = [];
+      this.at = 0;
       this.long = cast.long;
       this.scene = {
+        of: cast.of,
         shots,
         actors: [],
       };
-      for (const a of cast.actors) {
-        try {
-          const m = await want(a.motion, readMotion);
-          if (late()) return;
-          if (!this.raw.has(a.src)) this.raw.set(a.src, await want(a.src, readGlb));
-          if (late()) return;
-          const skins = new Map(),
+      if (!on) this.around();
+      for (let n = 0; n < all.length; n += 1) {
+        const a = cast.actors[n],
+          got = await all[n];
+        if (late()) return;
+        if (got) {
+          const [m, parts] = got,
+            skins = new Map(),
+            who = {
+              key: a.key,
+              moves: [m],
+              hidden: a.hidden || [],
+              size: sizeOf(m, a.stand),
+            },
             own = (s?: any) => {
               if (!s) return null;
               if (!skins.has(s))
                 skins.set(s, {
                   bones: s.bones,
                   order: s.order,
-                  moves: [m],
+                  moves: who.moves,
+                  who,
                 });
               return skins.get(s);
-            },
-            who = {
-              key: a.key,
-              moves: [m],
             };
           this.scene.actors.push(who);
           this.add(
-            this.raw.get(a.src).map((p) => ({
+            parts.map((p) => ({
               ...p,
               skin: own(p.skin),
               who,
             })),
           );
-        } catch (e) {
-          if (late()) return;
-          lost.push(a.key);
-        }
+        } else lost.push(a.key);
+        if (on) continue;
         if (!this.touched) this.around();
         this.setState({
           note: '',
-          come: this.scene.actors.length + lost.length,
+          come: n + 1,
         });
         this.draw();
       }
       if (this.props.lost) this.props.lost(lost);
       if (!this.scene.actors.length) throw new Error('No model of this scene could be read.');
+      // it starts when its pictures are there, so that nobody comes in grey
+      for (let i = 0; i < 100 && this.due.size && !late(); i += 1) await new Promise((r) => setTimeout(r, 30));
+      if (late()) return;
+      if (on) {
+        this.still = false;
+        if (!this.state.cam) this.around();
+        this.setState({
+          at: 0,
+          come: all.length,
+        });
+      }
       this.run();
+      // while this one plays, the next one is fetched
+      if (this.props.after) this.ask(this.props.after);
     } catch (e) {
-      if (!late())
+      if (!late()) {
+        this.still = false;
         this.setState({
           note: e.message,
         });
+      }
     }
   };
   /* The middle of the scene: where everybody is when it starts. */
   around() {
-    const at = this.scene.actors
-        .map((a) => placeOf(momentOf(a.moves, 0)))
+    const seen = this.scene.actors.filter((a) => !a.hidden.length),
+      at = (seen.length ? seen : this.scene.actors)
+        .map((a) => placeOf(momentOf(a.moves, 0), a.size))
         .filter(Boolean)
         .map((m) => [m[12], m[13], m[14]]),
       near = at.length
@@ -797,13 +945,19 @@ export class Model3D extends Component<any, any> {
     this.tilt = 0.25;
     this.far = 2.7;
   }
-  /* The camera that films now: its place, and how it sees on a screen of this shape. The game's pictures are 16 by 9; a narrower window shows as much from side to side. */
+  /* The camera that films now: its place, and how it sees on a screen of this shape. The game's pictures are 16 by 9; a narrower window shows as much from side to side.
+     A camera films until the next one does. */
   film1(shape?: any) {
-    const s = this.scene && this.state.cam && this.scene.shots.find((x) => this.at >= x.from - 1e-3 && this.at < x.to);
+    if (!this.scene || !this.state.cam) return null;
+    let s = this.scene.shots[0];
+    for (const one of this.scene.shots) {
+      if (this.at < one.from - 1e-4) break;
+      s = one;
+    }
     if (!s) return null;
-    const now = momentOf([s.m], this.at - s.from),
+    const now = momentOf([s.m], this.at - s.from + s.start),
       m = placeOf(now),
-      high = (s.m.bones.get(1).t[now.i * 3] * Math.PI) / 180,
+      high = (spotAt(s.m.bones.get(1).t, now)[0] * Math.PI) / 180,
       f = 2 * Math.atan(Math.tan(Math.max(0.02, Math.min(2.6, high)) / 2) * Math.max(1, 16 / 9 / shape));
     return {
       m,
@@ -822,7 +976,8 @@ export class Model3D extends Component<any, any> {
         Math.min(
           12,
           ...this.scene.actors
-            .map((a) => placeOf(momentOf(a.moves, this.at)))
+            .filter((a) => !this.hides(a))
+            .map((a) => placeOf(momentOf(a.moves, this.at), a.size))
             .filter(Boolean)
             .map((m) => (m[12] - eye[0]) * f[0] + (m[13] - eye[1]) * f[1] + (m[14] - eye[2]) * f[2])
             .filter((d) => d > 0.3),
@@ -889,7 +1044,7 @@ export class Model3D extends Component<any, any> {
     gl.linkProgram(p);
     gl.useProgram(p);
     this.loc = {};
-    ['place', 'normal', 'uv', 'j0', 'w0', 'j1', 'w1', 'tint'].forEach((n) => {
+    ['place', 'normal', 'uv', 'uv1', 'j0', 'w0', 'j1', 'w1', 'tint'].forEach((n) => {
       this.loc[n] = gl.getAttribLocation(p, n);
     });
     [
@@ -910,6 +1065,11 @@ export class Model3D extends Component<any, any> {
       'tinted',
       'cut',
       'sheer',
+      'slide',
+      'flow',
+      'light',
+      'lit',
+      'glows',
     ].forEach((n) => {
       this.loc['u_' + n] = gl.getUniformLocation(p, n);
     });
@@ -953,9 +1113,12 @@ export class Model3D extends Component<any, any> {
         skin: kind === 'skin',
       },
       gl = this.gl,
+      due = this.due,
       side = (v?: any) => Math.min(most, 2 ** Math.round(Math.log2(Math.max(1, v)))),
-      [w, h] = [side(p.w), side(p.h)];
+      [w, h] = [side(p.w), side(p.h)],
+      wanted = () => !this.over && (clear ? this.clears : this.pictures).get(p) === one;
     all.set(p, one);
+    due.add(one);
     createImageBitmap(p.file, {
       colorSpaceConversion: 'none',
       premultiplyAlpha: clear ? 'premultiply' : 'none',
@@ -968,7 +1131,7 @@ export class Model3D extends Component<any, any> {
           }),
     })
       .then((im) => {
-        if (!this.over && all.get(p) === one) {
+        if (wanted()) {
           one.tex = gl.createTexture();
           gl.activeTexture(gl.TEXTURE0);
           gl.bindTexture(gl.TEXTURE_2D, one.tex);
@@ -983,7 +1146,43 @@ export class Model3D extends Component<any, any> {
         }
         im.close();
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => due.delete(one));
+  }
+  /* The pictures of a part's own light, asked for when a clip first moves them. None until they are all there. */
+  lamps(p?: any) {
+    if (!p.lamps) {
+      const names = [p.glow.light, p.glow.lit].filter(Boolean);
+      p.lamps = names.map(() => null);
+      names.forEach((name, k) =>
+        this.lamp(name)
+          .then((file) => {
+            if (!this.over && this.parts?.includes(p)) this.picture(file, 1024, 'values', (one) => (p.lamps[k] = one.tex));
+          })
+          .catch(() => {}),
+      );
+    }
+    return p.lamps.every(Boolean) ? p.lamps : null;
+  }
+  /* A texture of the game with its size, asked for once. */
+  lamp(name?: any) {
+    const files = (this.lampFiles ||= new Map());
+    if (!files.has(name))
+      files.set(
+        name,
+        fetch(at('live/png/' + name)).then(async (r) => {
+          if (!r.ok) throw new Error(r.statusText);
+          const file = await r.blob(),
+            size = new DataView(await file.slice(16, 24).arrayBuffer());
+          return { file, w: size.getUint32(0), h: size.getUint32(4) };
+        }),
+      );
+    return files.get(name);
+  }
+  /* Whether the clip only moves pictures on a surface that no shape of the model has. */
+  empty() {
+    const all = !this.scene && this.moves;
+    return !!all && !!this.parts && !all.some((m) => m.bones.size || this.parts.some((p) => m.slides.has(p.shader)));
   }
   /* Parts of a model on the graphics card. Returns the ends of the box they are in. */
   add(parts?: any) {
@@ -1057,6 +1256,9 @@ export class Model3D extends Component<any, any> {
             place: buf(p.place, gl.ARRAY_BUFFER),
             normal: buf(n, gl.ARRAY_BUFFER),
             uv: p.uv && buf(p.uv, gl.ARRAY_BUFFER),
+            uv1: more(p.uv1),
+            glow: p.glow,
+            shader: p.shader,
             index: small && buf(small, gl.ELEMENT_ARRAY_BUFFER),
             count: p.index ? p.index.length : p.place.length / 3,
             tex: null,
@@ -1108,11 +1310,11 @@ export class Model3D extends Component<any, any> {
     });
   }
   draw = () => {
-    if (this.wait || !this.parts) return;
+    if (this.wait || this.still || !this.parts) return;
     this.wait = true;
     requestAnimationFrame(() => {
       this.wait = false;
-      if (!this.over && this.parts) this.paint();
+      if (!this.over && !this.still && this.parts) this.paint();
     });
   };
   paint() {
@@ -1171,25 +1373,35 @@ export class Model3D extends Component<any, any> {
       gl.vertexAttribPointer(a, n, gl.FLOAT, false, 0, 0);
     };
     gl.activeTexture(gl.TEXTURE1);
-    this.skins.forEach((k) => this.dress(k));
+    this.skins.forEach((k) => this.hides(k.who) || this.dress(k));
     gl.uniform1i(at.u_bones, 1);
     gl.uniform1i(at.u_shine, 2);
     gl.uniform1i(at.u_bumps, 3);
+    gl.uniform1i(at.u_light, 4);
+    gl.uniform1i(at.u_lit, 5);
     gl.activeTexture(gl.TEXTURE0);
     const spots = new Map(),
       placed = (p?: any) => {
         const moves = p.who ? p.who.moves : this.moves;
         if (!moves) return p.m;
-        if (!spots.has(moves)) spots.set(moves, placeOf(momentOf(moves, this.at)));
+        if (!spots.has(moves)) spots.set(moves, placeOf(momentOf(moves, this.at), p.who?.size));
         const m = spots.get(moves);
         return m ? M4.mul(m, p.m) : p.m;
       };
+    /* The pictures of neon signs and running water move over their surface. Whole pictures are left out: far numbers are not exact. */
+    const slid = (p?: any) => {
+      const now = momentOf(p.who ? p.who.moves : this.moves, this.at),
+        all = now && now.m.slides.get(p.shader);
+      if (all) return [all[2 * now.i] % 1, all[2 * now.i + 1] % 1];
+      // all lights of the model are on then, also those that stand still
+      return now && now.m.slides.size && p.glow ? [0, 0] : null;
+    };
     /* What lies on a surface comes after all solid ones, and what one sees through last, over what is behind it. */
     const turn = (p?: any) => (p.laid ? 1 : p.sheer ? 2 : 0);
     [0, 1, 2]
       .flatMap((k) => this.parts.filter((p) => turn(p) === k))
       .forEach((p) => {
-        if (off.includes(p.name)) return;
+        if (off.includes(p.name) || this.hides(p.who)) return;
         if (p.sheer) {
           gl.enable(gl.BLEND);
           gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -1223,10 +1435,21 @@ export class Model3D extends Component<any, any> {
         gl.uniformMatrix4fv(at.u_here, false, p.skin ? p.m : placed(p));
         gl.uniform4fv(at.u_paint, p.paint);
         gl.uniform1f(at.u_has, p.tex ? 1 : 0);
+        const far = slid(p),
+          lamps = far && p.glow && this.lamps(p);
+        gl.uniform2fv(at.u_slide, (!p.glow && far) || [0, 0]);
+        gl.uniform2fv(at.u_flow, (p.glow && far) || [0, 0]);
+        gl.uniform1f(at.u_glows, lamps ? lamps.length : 0);
+        (lamps || []).forEach((tex, k) => {
+          gl.activeTexture(gl.TEXTURE4 + k);
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.activeTexture(gl.TEXTURE0);
+        });
         if (p.tex) gl.bindTexture(gl.TEXTURE_2D, p.tex);
         feed(p.place, at.place, 3);
         feed(p.normal, at.normal, 3);
         feed(p.uv, at.uv, 2);
+        feed(lamps ? p.uv1 || p.uv : null, at.uv1, 2);
         feed(p.hue, at.tint, 3);
         if (look === 2) {
           if (!p.lines) this.wires(p);
@@ -1365,7 +1588,8 @@ export class Model3D extends Component<any, any> {
             opacity: this.state.note ? 0 : 1,
           }}
         />
-        {(this.moves || (this.scene && this.state.come >= this.props.cast.actors.length)) && !this.state.note && (
+        {this.empty() && !this.state.note && <div className="mbar">What this clip moves is on no shape of this model, so it stands still.</div>}
+        {((this.moves && !this.empty()) || (this.scene && this.state.come >= this.props.cast.actors.length)) && !this.state.note && (
           <div className="mbar">
             <button
               className="sndp"
