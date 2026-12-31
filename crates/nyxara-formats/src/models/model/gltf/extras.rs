@@ -22,8 +22,8 @@ pub struct Extras<'a> {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Move {
     pub name: String,
-    /// Pictures a second.
-    pub rate: f32,
+    /// When each picture is, in seconds.
+    pub times: Vec<f32>,
     pub bones: Vec<BoneMove>,
     /// For each picture how much of each form a shape has, from 0 to 1.
     pub forms: Vec<Vec<f32>>,
@@ -33,7 +33,7 @@ pub struct Move {
 pub struct BoneMove {
     /// The hash of the bone's name; 0 is the whole body.
     pub bone: u32,
-    /// For each picture, or nothing if the bone does not turn, or stays in its place.
+    /// For each picture, or only one if all are the same, or nothing if the clip does not say it.
     pub turns: Option<Vec<[f32; 4]>>,
     pub places: Option<Vec<[f32; 3]>>,
 }
@@ -149,6 +149,11 @@ pub fn extensions(more: &More) -> Map<String, Value> {
     all
 }
 
+/// One turn after another, as quaternions with w last.
+fn turn_on([a, b, c, d]: [f32; 4], [x, y, z, w]: [f32; 4]) -> [f32; 4] {
+    [d * x + a * w + b * z - c * y, d * y - a * z + b * w + c * x, d * z + a * y - b * x + c * w, d * w - a * x - b * y - c * z]
+}
+
 impl Writer {
     /// All else that the game's file says of each vertex: more sets of places in pictures, and in attributes of Nyxara's own
     /// the marks and the regions.
@@ -188,28 +193,51 @@ impl Writer {
         }).collect()
     }
 
-    /// A row of times for `count` pictures, and what a bone does at them. One that never changes has a single picture.
-    fn channel<const N: usize>(&mut self, values: &[[f32; N]], kind: &str, rate: f32, times: &mut HashMap<usize, usize>) -> Value {
+    /// The times of pictures, with the first and the last of them.
+    fn clock(&mut self, times: &[f32]) -> usize {
+        let accessor = self.floats(times.iter().map(|time| [*time]).collect::<Vec<_>>().into_iter(), "SCALAR", None);
+        self.accessors.0[accessor]["min"] = json!([times.first()]);
+        self.accessors.0[accessor]["max"] = json!([times.last()]);
+        accessor
+    }
+
+    /// The times of pictures, and what a bone does at them. One that never changes has a single picture.
+    fn channel<const N: usize>(&mut self, values: &[[f32; N]], kind: &str, times: &[f32], known: &mut HashMap<usize, usize>) -> Value {
         let still = values.windows(2).all(|two| two[0] == two[1]);
-        let values = if still { &values[..1] } else { values };
-        let count = values.len();
-        let input = match times.get(&count) {
+        let count = if still { 1 } else { values.len().min(times.len()) };
+        let values = &values[..count];
+        let input = match known.get(&count) {
             Some(known) => *known,
             None => {
-                let accessor = self.floats((0..count).map(|picture| [picture as f32 / rate]), "SCALAR", None);
-                self.accessors.0[accessor]["min"] = json!([0.0]);
-                self.accessors.0[accessor]["max"] = json!([(count - 1) as f32 / rate]);
-                times.insert(count, accessor);
+                let accessor = self.clock(&times[..count]);
+                known.insert(count, accessor);
                 accessor
             }
         };
         json!({ "input": input, "output": self.floats(values.iter().copied(), kind, None), "interpolation": "LINEAR" })
     }
 
+    /// How a bone is turned and where it is while the model is at rest. What a node does not say is no turn and no way.
+    fn rest<const N: usize>(&self, node: usize, what: &str) -> [f32; N] {
+        std::array::from_fn(|part| self.nodes.0[node][what][part].as_f64().map_or(if part == 3 { 1.0 } else { 0.0 }, |number| number as f32))
+    }
+
+    /// Whether a movement does not say how a body stands but what comes on top of that, such as an effort. All its turns are
+    /// next to none, also those of bones that are turned far at rest. The 3D view goes by the same.
+    fn is_added(&self, movement: &Move) -> bool {
+        let far: Vec<f32> = movement.bones.iter().filter_map(|bone| {
+            let [.., rest] = self.rest::<4>(*self.bones.get(&bone.bone)?, "rotation");
+            let first = bone.turns.as_ref()?.first()?;
+            (rest.abs() < 0.97).then_some(first[3].abs())
+        }).collect();
+        far.len() > 4 && far.iter().filter(|turn| **turn > 0.99).count() as f32 > 0.85 * far.len() as f32
+    }
+
     /// The movements, for the bones that there are. What moves a bone that the model does not have is left out.
     pub(super) fn animations(&mut self, moves: &[Move], drawables: &[Drawable]) {
-        for one in moves.iter().filter(|one| one.rate > 0.0) {
+        for one in moves.iter().filter(|one| !one.times.is_empty()) {
             let (mut samplers, mut channels, mut times) = (Vec::new(), Vec::new(), HashMap::new());
+            let added = self.is_added(one);
             let mut add = |sampler: Value, node: usize, path: &str| {
                 samplers.push(sampler);
                 channels.push(json!({ "sampler": samplers.len() - 1, "target": { "node": node, "path": path } }));
@@ -217,19 +245,20 @@ impl Writer {
             for bone in &one.bones {
                 let Some(&node) = self.bones.get(&bone.bone) else { continue };
                 if let Some(turns) = bone.turns.as_ref().filter(|turns| !turns.is_empty()) {
-                    add(self.channel(turns, "VEC4", one.rate, &mut times), node, "rotation");
+                    let rest = self.rest(node, "rotation");
+                    let on: Vec<[f32; 4]> = if added { turns.iter().map(|turn| turn_on(rest, *turn)).collect() } else { Vec::new() };
+                    add(self.channel(if added { &on } else { turns }, "VEC4", &one.times, &mut times), node, "rotation");
                 }
                 if let Some(places) = bone.places.as_ref().filter(|places| !places.is_empty()) {
-                    add(self.channel(places, "VEC3", one.rate, &mut times), node, "translation");
+                    let rest: [f32; 3] = self.rest(node, "translation");
+                    let on: Vec<[f32; 3]> = if added { places.iter().map(|place| [0, 1, 2].map(|axis| rest[axis] + place[axis])).collect() } else { Vec::new() };
+                    add(self.channel(if added { &on } else { places }, "VEC3", &one.times, &mut times), node, "translation");
                 }
             }
             for (node, number) in self.changing.clone() {
                 let forms = drawables[number].geometries.iter().map(|geometry| geometry.morphs.len()).max().unwrap_or(0);
-                if one.forms.is_empty() || one.forms.iter().any(|picture| picture.len() != forms) { continue }
-                let count = one.forms.len();
-                let input = self.floats((0..count).map(|picture| [picture as f32 / one.rate]), "SCALAR", None);
-                self.accessors.0[input]["min"] = json!([0.0]);
-                self.accessors.0[input]["max"] = json!([(count - 1) as f32 / one.rate]);
+                if one.forms.len() != one.times.len() || one.forms.iter().any(|picture| picture.len() != forms) { continue }
+                let input = self.clock(&one.times);
                 let output = self.floats(one.forms.iter().flatten().map(|share| [*share]).collect::<Vec<_>>().into_iter(), "SCALAR", None);
                 add(json!({ "input": input, "output": output, "interpolation": "LINEAR" }), node, "weights");
             }
