@@ -1,6 +1,6 @@
 # <img src="logo.png" width="36" height="36" align="absmiddle" alt="Nyxara Logo" /> Developmental Roadmap
 
-What is ticked is in **v1.0.2** or an earlier version. The [changelog](CHANGELOG.md) has the details.
+What is ticked is in **v1.0.3** or an earlier version. The [changelog](CHANGELOG.md) has the details.
 
 <details>
 <summary><strong>⏱️ Core Additions</strong></summary>
@@ -143,6 +143,8 @@ What is ticked is in **v1.0.2** or an earlier version. The [changelog](CHANGELOG
 - [ ] Build a wardrobe index with complete outfits, accurate skin tones and heeled foot-bend support.
 - [x] Add a Clothes section displaying every garment by slot and cut on a 3D mannequin.
 - [x] Support animations with the root motion of the game, so that sitting, lying and falling look right.
+- [x] Keep clothes in shape while a character moves.
+- [x] Support animations of map objects, such as wheels, fans, signs and drawbridges.
 - [ ] Add a headless `--render` CLI for generating PNG renders of models and outfits.
 - [x] Improve character model assembly and component attachment handling.
 - [ ] Support character variations, clothing combinations and accessory previews.
