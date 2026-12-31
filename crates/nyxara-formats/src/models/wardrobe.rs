@@ -300,8 +300,10 @@ pub fn whole(parts: &[String]) -> bool {
 /// clothes gets the first head, hands and the rest that it lacks, those that are named for the character before others.
 pub fn looks<'a>(who: &str, outfits: &[Vec<Part>], name: impl Fn(u64) -> Option<&'a str>) -> Vec<Vec<Part>> {
     let kind = |p: &Part| name(p.model).and_then(body);
+    // whom one plays has two pairs of arms: those one sees through one's own eyes (first person) end above the elbow
+    let whole = |p: &&Part| name(p.model).is_none_or(|n| !n.ends_with("_fp"));
     let first: Vec<Option<Part>> = (0..10).map(|k| {
-        let mut all = outfits.iter().flatten().filter(|p| kind(p) == Some(k));
+        let mut all = outfits.iter().flatten().filter(whole).filter(|p| kind(p) == Some(k));
         let one = all.next()?;
         Some(*std::iter::once(one).chain(all).find(|p| name(p.model).is_some_and(|n| n.starts_with(who))).unwrap_or(one))
     }).collect();
@@ -508,6 +510,7 @@ pub fn wear_as(ctx: &Ctx, game: &Path, racks: &Racks, w: &Wardrobe, who: &str, p
     nyxara_core::error::ensure!(!out.is_empty(), "none of its parts is in this game folder");
     let told = cover::leave_out(&mut out, &worn_by);
     cover::hide(&mut out, &told);
+    cover::bury(&mut out);
     let bones = frames(who, &names).iter().find_map(|n| racks.bones(ctx, n));
     out.retain_mut(|d| hang(d, bones.as_deref().unwrap_or_default()));
     let bare = |ds: Vec<model::Drawable>| ds.into_iter().map(|d| { let n = d.name.clone(); still(d, &n) }).collect();
@@ -604,7 +607,7 @@ fn hang(d: &mut model::Drawable, body: &[model::Bone]) -> bool {
         let v = [0, 1, 2].map(|k| v[k] - if moves { m[12 + k] } else { 0.0 });
         [0, 1, 2].map(|k| (0..3).map(|c| m[k * 4 + c] * v[c]).sum::<f32>())
     };
-    d.bones.push(model::Bone { name: String::new(), hash: WRIST, parent: None, translation: [0.0; 3], rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3], inverse_bind: wrist });
+    d.bones.push(model::Bone { name: String::new(), hash: WRIST, parent: None, under: 0, translation: [0.0; 3], rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3], inverse_bind: wrist });
     let to = d.bones.len() as u16 - 1;
     for g in &mut d.geometries {
         g.positions.iter_mut().for_each(|p| *p = back(&wrist, back(&own, there(&root, *p, true), true), true));
@@ -654,6 +657,13 @@ mod tests {
     }
 
     #[test]
+    fn arms_for_ones_own_eyes_are_not_for_others() {
+        let p = |model| Part { model, ..Default::default() };
+        let name = |n: u64| Some(["hand_mr1_000_nude_cull_fp", "hand_mr1_000_nude_cull", "tshirt_mr1", "shoes_mr1"][n as usize]);
+        assert_eq!(looks("player_x", &[vec![p(0), p(1)], vec![p(2), p(3)]], name), [vec![p(2), p(3), p(1)]]);
+    }
+
+    #[test]
     fn hair_is_kept_in_every_outfit_of_who_has_one_kind() {
         let p = |model| Part { model, ..Default::default() };
         let name = |n: u64| Some(["cs_x_hairbob_fr1_000", "dress_fr1", "shoes_fr1", "hatsun_fr1", "hairflow_fr1_001", "beardfull_mr1_000"][n as usize]);
@@ -667,13 +677,13 @@ mod tests {
 
     #[test]
     fn a_watch_is_on_the_wrist() {
-        let bone = |name: &str, m: [f32; 16]| model::Bone { name: name.into(), hash: hash::joaat(name), parent: None, translation: [0.0; 3], rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3], inverse_bind: m };
+        let bone = |name: &str, m: [f32; 16]| model::Bone { name: name.into(), hash: hash::joaat(name), parent: None, under: 0, translation: [0.0; 3], rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3], inverse_bind: m };
         // the wrist is at (0.5, 0, 1) and turned a quarter about z: its x is the body's y. The watch is 2 cm further along it
         let wrist = [0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.5, -1.0, 1.0];
         let own = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -0.02, 0.0, 0.0, 0.0];
         let feet = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0];
         let g = model::Geometry { positions: vec![[0.0, 0.0, -1.0], [0.1, 0.0, -1.0]], normals: vec![[1.0, 0.0, 0.0]; 2], joints: vec![[0; 8]; 2], weights: vec![[255, 0, 0, 0, 0, 0, 0, 0]; 2], ..Default::default() };
-        let mut d = model::Drawable { geometries: vec![g], diffuse: Vec::new(), bump: Vec::new(), shine: Vec::new(), clear: Vec::new(), finish: Vec::new(), more: Vec::new(), bones: vec![bone("Watch_L_Wrist", own)], name: String::new() };
+        let mut d = model::Drawable { geometries: vec![g], diffuse: Vec::new(), bump: Vec::new(), shine: Vec::new(), clear: Vec::new(), finish: Vec::new(), more: Vec::new(), bones: vec![bone("Watch_L_Wrist", own)], name: String::new(), ..Default::default() };
         let near = |a: [f32; 3], b: [f32; 3]| (0..3).all(|k| (a[k] - b[k]).abs() < 1e-5);
         assert!(!hang(&mut d.clone(), &[]), "nowhere to hang it");
         assert!(hang(&mut d, &[bone("Watch_Root", feet), bone("RB_L_Wrist01", wrist)]));
