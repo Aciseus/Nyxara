@@ -1,3 +1,5 @@
+//! How Nyxara opens: one window for each data folder, and what to do when the last start failed.
+
 use crate::frame::{Frame, NAME};
 use crate::host::Desk;
 use crate::{commands, pieces};
@@ -13,6 +15,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tauri::RunEvent;
 
+/// A file that is there until the first page shows.
 const STARTING: &str = "starting";
 const PATIENCE: Duration = Duration::from_secs(40);
 
@@ -28,6 +31,7 @@ fn unexpected(data: &Path, what: &str) {
     show(MessageLevel::Error, NAME, &text, MessageButtons::Ok);
 }
 
+/// A panic in the window's own thread is told to the user; one in a task arrives in the page as an error. Both are written down.
 fn write_panics_down(data: PathBuf) {
     let window = std::thread::current().id();
     std::panic::set_hook(Box::new(move |panic| {
@@ -35,6 +39,7 @@ fn write_panics_down(data: PathBuf) {
     }));
 }
 
+/// Whether the graphics card may be used, as Settings say it.
 fn card_is_off(data: &Path) -> bool {
     util::read_json::<Value>(data.join("settings.json")).is_some_and(|saved| saved["look"]["hw"] == false)
 }
@@ -43,7 +48,7 @@ fn forget_the_graphics_card(data: &Path) {
     let file = data.join("settings.json");
     let mut saved = match util::read_json::<Value>(&file) {
         Some(saved) if saved.is_object() => saved,
-        None if file.exists() => return,
+        None if file.exists() => return,                 // it cannot be read right now: writing would wipe every other setting
         _ => json!({}),
     };
     if !saved["look"].is_object() { saved["look"] = json!({}); }
@@ -51,6 +56,8 @@ fn forget_the_graphics_card(data: &Path) {
     let _ = util::write_json(file, &saved);
 }
 
+/// A faulty graphics driver can stop the page before it shows anything, or close Nyxara with it. Nyxara then opens without using the
+/// graphics card, and remembers that. Settings, Performance switches it on again.
 fn watch_the_start(frame: &Frame, app: &App, data: &Path, hidden: bool) {
     if app.awake.wait(PATIENCE) || frame.is_leaving() || !app.is_on("hw") {
         let _ = disk::remove(data.join(STARTING));
@@ -61,6 +68,7 @@ fn watch_the_start(frame: &Frame, app: &App, data: &Path, hidden: bool) {
     std::process::exit(0);
 }
 
+/// The library, or what the user wants when its file is damaged. Nothing: Nyxara stays closed.
 fn library(data: &Path) -> Result<Option<Arc<Manager>>> {
     let damaged = match Manager::open(data.into()) {
         Err(error) if state::is_damaged(&error) => error,
@@ -77,6 +85,13 @@ fn library(data: &Path) -> Result<Option<Arc<Manager>>> {
     Manager::open(data.into()).map(Some)
 }
 
+/// The program of another Nyxara that is open, such as an older one that waits beside the clock. Nothing when it is this same one.
+fn another() -> Option<PathBuf> {
+    let mine = std::env::current_exe().ok()?;
+    let open: Vec<PathBuf> = windows::running(&["Nyxara.exe"]).into_keys().filter(|id| *id != std::process::id()).filter_map(windows::program_of).collect();
+    if open.iter().any(|program| windows::same_file(program, &mine)) { None } else { open.into_iter().next() }
+}
+
 pub fn open(hidden: bool) -> i32 {
     let data = config::data_dir();
     write_panics_down(data.clone());
@@ -89,8 +104,14 @@ pub fn open(hidden: bool) -> i32 {
 fn run(data: &Path, hidden: bool) -> Result<i32> {
     disk::make_dir(data)?;
     let bell = format!("Local\\nyxara-{}", &util::sha256(util::resolve(data).to_string_lossy().to_lowercase())[..20]);
-    let Some(_lock) = windows::only_one(&data.join("open.lock"), Duration::from_secs(4))? else {
-        if !windows::Bell::ring(&bell) { show(MessageLevel::Info, NAME, "Nyxara is already open.", MessageButtons::Ok); }
+    let Some(_lock) = windows::only_one(&data.join("open.lock"), Duration::from_secs(4))? else {       // time for the old window to close after an update
+        let heard = windows::Bell::ring(&bell);
+        if let Some(other) = another().filter(|_| !hidden) {
+            let version = windows::file_version(&other);
+            let text = format!("Another Nyxara is still open{}:\n{}\n\nThis is version {}. Only one can be open at a time: close the other one first, also its icon beside the clock, and start this one again.",
+                if version.is_empty() { String::new() } else { format!(", version {}", version.strip_suffix(".0").unwrap_or(&version)) }, other.display(), config::VERSION);
+            show(MessageLevel::Warning, NAME, &text, MessageButtons::Ok);
+        } else if !heard { show(MessageLevel::Info, NAME, "Nyxara is already open.", MessageButtons::Ok); }
         return Ok(0);
     };
     if tauri::webview_version().is_err() {
@@ -99,7 +120,7 @@ fn run(data: &Path, hidden: bool) -> Result<i32> {
         return Ok(1);
     }
     let starting = data.join(STARTING);
-    if starting.exists() { forget_the_graphics_card(data); }
+    if starting.exists() { forget_the_graphics_card(data); }     // the last start never got as far as its first page
     disk::write(&starting, b"")?;
     let without_card = card_is_off(data);
     let Some(manager) = library(data)? else { return Ok(1) };
@@ -125,7 +146,7 @@ fn run(data: &Path, hidden: bool) -> Result<i32> {
         }).build(tauri::generate_context!())?;
     let ends = frame.clone();
     let code = built.run_return(move |_, event| if let RunEvent::ExitRequested { code: None, api, .. } = event {
-        if !ends.is_leaving() { api.prevent_exit(); }
+        if !ends.is_leaving() { api.prevent_exit(); }    // a window for a mod site has closed, not Nyxara
     });
     app.close();
     Ok(code)
