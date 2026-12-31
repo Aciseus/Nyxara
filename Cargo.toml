@@ -4,7 +4,7 @@ resolver = "2"
 members = ["crates/nyxara-core", "crates/nyxara-formats", "crates/nyxara-index", "crates/nyxara-engine", "crates/nyxara-loader", "crates/nyxara-manager", "src-tauri"]
 
 [workspace.package]
-version = "1.0.2"
+version = "1.0.3"
 edition = "2021"
 license = "LicenseRef-Nyxara"  # proprietary, see LICENSE.md of Nyxara; parts by others are in crates/THIRD_PARTY_NOTICES.md
 repository = "https://github.com/Aciseus/Nyxara"
