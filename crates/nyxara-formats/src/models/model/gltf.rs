@@ -210,6 +210,10 @@ impl Writer {
             _ => {}
         }
         look["pbrMetallicRoughness"] = surface;
+        // the window lights it when a clip moves it
+        if let Some(glow) = drawable.glows.get(shader).copied().flatten().filter(|_| self.shown) {
+            look["extras"]["nyxara"]["glow"] = json!({ "light": format!("{:016x}", glow.light), "lit": glow.lit.map(|hash| format!("{hash:016x}")) });
+        }
         if let Some(more) = drawable.more.get(shader).copied().flatten().filter(|_| self.all) {
             let extensions = extras::extensions(&more);
             if !extensions.is_empty() { look["extensions"] = extensions.into(); }
@@ -325,6 +329,11 @@ impl Writer {
             let geometry = welded.as_ref().unwrap_or(geometry);
             let bends = bones && !geometry.joints.is_empty();
             let mut primitive = self.primitive(geometry, if bends { 1 + usize::from(eight) } else { 0 });
+            if let Some(glow) = drawable.glows.get(geometry.shader).copied().flatten().filter(|_| self.shown) {
+                if let Some(set) = glow.set.checked_sub(1).map(|set| &geometry.sheets[set]).filter(|set| set.len() == geometry.positions.len()) {
+                    primitive["attributes"]["TEXCOORD_1"] = self.floats(set.iter().copied(), "VEC2", Some(VERTICES)).into();
+                }
+            }
             if !same_forms { primitive.as_object_mut().map(|primitive| primitive.remove("targets")); }
             primitive["extras"] = json!({ "nyxara": { "drawable": number, "geometry": place } });
             if let Some(name) = material_name(drawable, number, place) {
